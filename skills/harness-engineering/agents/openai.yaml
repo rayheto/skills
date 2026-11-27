@@ -1,0 +1,4 @@
+interface:
+  display_name: "Harness 工程共建"
+  short_description: "围绕项目证据与持续对话，共建、审查并迭代 agent harness 的方法论"
+  default_prompt: "请使用 $harness-engineering，先了解项目与我希望委托给 agent 的任务，再与我一起设计或评估 harness；按证据说明可信边界，具体方案以项目实际为准。"
