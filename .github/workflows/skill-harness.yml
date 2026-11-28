@@ -1,0 +1,31 @@
+name: skill-harness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  harness-engineering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run skill harness checks (S1-S5) and React template build
+        run: >-
+          python3 skills/harness-engineering/scripts/check_skill_harness.py
+          --self-test
+          --check-template-build

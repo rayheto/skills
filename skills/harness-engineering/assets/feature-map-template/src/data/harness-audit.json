@@ -1,0 +1,294 @@
+{
+  "meta": {
+    "projectName": "Example Project",
+    "commit": "0000000",
+    "auditedAt": "2026-01-01",
+    "mode": "模板示例数据（请替换为真实审查证据）"
+  },
+  "scopes": [
+    {
+      "id": "pure-logic",
+      "code": "SCOPE_01",
+      "title": "纯逻辑核心改动",
+      "subtitle": "core / domain / pure（提交前人工复核）",
+      "trustPercent": 82,
+      "capNote": null,
+      "verdictLevel": "基本可信",
+      "shortVerdict": "纯规则计算与状态机可放心交给 AI 修改，提交前核对测试意图即可。",
+      "boundarySummary": "纯逻辑边界清晰、静态检查与主机单测完备，可稳定拦住常见类型、边界和状态转移错误；残余风险主要在于测试断言与产品意图偏差。",
+      "layers": [
+        {
+          "id": "codebase",
+          "name": "codebase",
+          "subtitle": "(api, architecture, refactoring)",
+          "tier": "green",
+          "tierLabel": "强覆盖",
+          "evidenceState": "有限支持",
+          "headline": "纯逻辑与外部依赖隔离清晰",
+          "shortOk": "依赖方向单一，时间与 I/O 通过接口注入",
+          "shortGap": "纯模块与适配层契约变更仍需人工对齐",
+          "shortAction": "保持现状，避免过度抽象",
+          "mechanisms": [
+            "纯逻辑目录与外部适配层分离，禁止反向依赖",
+            "状态机与策略规则不直接读系统时钟或网络"
+          ],
+          "blindSpots": [
+            "跨层接口语义微调仍需人工复核调用方假设"
+          ],
+          "action": "保持现有模块边界，无需大改。"
+        },
+        {
+          "id": "static-analysis",
+          "name": "static analysis",
+          "subtitle": "(lints, types, compilers, tests, ci)",
+          "tier": "green",
+          "tierLabel": "强覆盖",
+          "evidenceState": "有执行证据",
+          "headline": "类型、Lint、单测与 CI 统一入口",
+          "shortOk": "本地钩子与远程 CI 跑同一检查脚本，失败带修复提示",
+          "shortGap": "不同 Agent 工具的本地结束门禁覆盖尚不一致",
+          "shortAction": "保持单入口，按需补齐多 Agent 统一预检",
+          "mechanisms": [
+            "严格类型检查与静态规则随每次提交自动触发",
+            "新增纯逻辑模块要求配对自动化单元测试"
+          ],
+          "blindSpots": [
+            "非主力 Agent 可能跳过部分工具专属本地钩子"
+          ],
+          "action": "确保核心检查均沉淀在仓库级单入口脚本与 CI。"
+        },
+        {
+          "id": "verification",
+          "name": "verification",
+          "subtitle": "(formal, runtime)",
+          "tier": "blue",
+          "tierLabel": "较强覆盖",
+          "evidenceState": "有限支持",
+          "headline": "关键不变量与异常分支具备秒级回放用例",
+          "shortOk": "核心状态转移、满载淘汰与边界输入均可在秒级验证",
+          "shortGap": "若测试与实现共用错误假设，全绿仍会放过业务偏差",
+          "shortAction": "每次修完真实缺陷必补一条对应反例用例",
+          "mechanisms": [
+            "单元测试覆盖正常路径、超时边界与异常恢复"
+          ],
+          "blindSpots": [
+            "缺乏独立于实现假设的真实样本回放集"
+          ],
+          "action": "持续把真实故障案例沉淀为反例回归用例。"
+        },
+        {
+          "id": "prose",
+          "name": "prose",
+          "subtitle": "(rules, skills, AGENTS.md)",
+          "tier": "blue",
+          "tierLabel": "较强覆盖",
+          "evidenceState": "有限支持",
+          "headline": "约定清晰并配有可视化 Feature Map",
+          "shortOk": "AGENTS.md 精简明确，Feature Map 建立双向人话映射",
+          "shortGap": "文档随代码迭代可能出现局部状态滞后",
+          "shortAction": "功能变更时同步更新 feature-map.json",
+          "mechanisms": [
+            "提供统一规则入口与人机共享词汇表"
+          ],
+          "blindSpots": [
+            "历史说明文档若无人维护可能误导 Agent"
+          ],
+          "action": "减少重复文字描述，保持事实源单一。"
+        },
+        {
+          "id": "human-review",
+          "name": "human review",
+          "subtitle": "",
+          "tier": "yellow",
+          "tierLabel": "部分覆盖",
+          "evidenceState": "设计存在",
+          "headline": "人工把关产品意图与验收边界",
+          "shortOk": "人工只需聚焦产品语义、权衡与验收样例",
+          "shortGap": "大粒度一次提交会显著降低人工审查质量",
+          "shortAction": "按单任务小步拆分提交",
+          "mechanisms": [
+            "关键变更合并前由负责人复核差异与行为证据"
+          ],
+          "blindSpots": [
+            "缺乏明确的人工核查清单时容易遗漏边界条件"
+          ],
+          "action": "保持小步提交，附清晰验收清单。"
+        }
+      ],
+      "deductions": [
+        {
+          "id": "d-1",
+          "delta": "-10%",
+          "shortTitle": "测试与实现共用假设风险",
+          "title": "测试与实现共用错误假设的风险",
+          "detail": "单元测试由同一上下文编写时，可能与错误实现自洽通过。",
+          "featureId": "offline-outbox"
+        },
+        {
+          "id": "d-2",
+          "delta": "-8%",
+          "shortTitle": "多 Agent 本地钩子不一致",
+          "title": "多 Agent 工具链本地守卫不一致",
+          "detail": "部分约束仅绑定单一工具钩子，切换工具后延后到 CI 才暴露。",
+          "featureId": "display-power"
+        }
+      ],
+      "openQuestions": [
+        "纯逻辑核心变更是否需要允许自动合并，还是保持人工复核后再合入？"
+      ],
+      "nextImprovement": {
+        "shortTitle": "建立真实缺陷反例回归清单",
+        "title": "为高频容错路径沉淀独立反例回归集并接入快检入口",
+        "targetRange": "82% → 90%",
+        "cost": "低（半天）",
+        "experiment": "回放 2 个历史缺陷的旧实现，确认新用例能稳定失败、修复后秒级通过。",
+        "triggers": ["再次出现单测全绿但线上行为不符", "扩大为自动合并权限"]
+      }
+    },
+    {
+      "id": "integration-glue",
+      "code": "SCOPE_02",
+      "title": "外部联动与集成改动",
+      "subtitle": "adapters / 网络 / 存储 / 界面联调",
+      "trustPercent": 52,
+      "capNote": "未核验真实运行环境回归日志前封顶 60%",
+      "verdictLevel": "条件可信",
+      "shortVerdict": "外部依赖与时序耦合尚未被快测完全兜住，需窄范围委托并补运行验证。",
+      "boundarySummary": "涉及真实存储、网络切路或设备交互的胶水代码仍存在集成逃逸面；建议限定单次改动范围，并在合入前补充替身回归或真实环境核验。",
+      "layers": [
+        {
+          "id": "codebase",
+          "name": "codebase",
+          "subtitle": "(api, architecture, refactoring)",
+          "tier": "yellow",
+          "tierLabel": "部分覆盖",
+          "evidenceState": "有限支持",
+          "headline": "胶水层承载部分状态与重试逻辑",
+          "shortOk": "底层适配接口已抽离，主干依赖方向清晰",
+          "shortGap": "部分超时与异常处理仍混在外部回调胶水代码中",
+          "shortAction": "把超时、退避与降级策略继续收口进纯逻辑层",
+          "mechanisms": [
+            "外部 I/O 封装在独立适配层，减少业务层直连"
+          ],
+          "blindSpots": [
+            "异步回调停发或乱序时的状态兜底难以静态确认"
+          ],
+          "action": "逐步压薄胶水层，只保留薄映射与端口调用。"
+        },
+        {
+          "id": "static-analysis",
+          "name": "static analysis",
+          "subtitle": "(lints, types, compilers, tests, ci)",
+          "tier": "yellow",
+          "tierLabel": "部分覆盖",
+          "evidenceState": "有执行证据",
+          "headline": "编译与静态构建严格，但胶水层缺主机快测",
+          "shortOk": "类型检查与集成工程构建均纳入 CI 门禁",
+          "shortGap": "联动逻辑大多只在编译层检查，未覆盖运行时交互错误",
+          "shortAction": "为核心联动路径补轻量替身单测",
+          "mechanisms": [
+            "严格编译告警与完整集成产物构建在 CI 自动执行"
+          ],
+          "blindSpots": [
+            "外部错误码传播与资源耗尽场景缺少快速静态/单测拦截"
+          ],
+          "action": "围绕高频故障补最小替身回归。"
+        },
+        {
+          "id": "verification",
+          "name": "verification",
+          "subtitle": "(formal, runtime)",
+          "tier": "orange",
+          "tierLabel": "薄弱覆盖",
+          "evidenceState": "未知",
+          "headline": "缺少弱网、资源耗尽与异常恢复的自动运行证据",
+          "shortOk": "已有离线界面预览与基础联调脚本",
+          "shortGap": "弱网切路、存储满载与真实环境长跑缺少稳定自动回归记录",
+          "shortAction": "【最优先】把 Top 3 集成故障沉淀为自动化回放/替身用例",
+          "mechanisms": [
+            "具备界面离线渲染预览与手工端到端验证步骤"
+          ],
+          "blindSpots": [
+            "真实环境运行日志未纳入当前版本核验，异常注入验证不足"
+          ],
+          "action": "先用轻量替身固化高频集成故障，再补关键真环境冒烟。"
+        },
+        {
+          "id": "prose",
+          "name": "prose",
+          "subtitle": "(rules, skills, AGENTS.md)",
+          "tier": "blue",
+          "tierLabel": "较强覆盖",
+          "evidenceState": "有限支持",
+          "headline": "行为契约与 Feature Map 明确了兜底语义",
+          "shortOk": "节点地图写清触发、现象与兜底要求，方便对齐验收",
+          "shortGap": "新演化功能（如姿态自动唤醒）尚未冻结验收指标",
+          "shortAction": "新功能开工前先补齐验收反例与误触指标",
+          "mechanisms": [
+            "Feature Map 同步呈现功能演进路线与代码映射"
+          ],
+          "blindSpots": [
+            "规划中功能的验收口径仍待负责人确认"
+          ],
+          "action": "开工前先对齐规划节点的验收条件。"
+        },
+        {
+          "id": "human-review",
+          "name": "human review",
+          "subtitle": "",
+          "tier": "yellow",
+          "tierLabel": "部分覆盖",
+          "evidenceState": "设计存在",
+          "headline": "高风险集成改动依赖人工实测与复核",
+          "shortOk": "明确要求由负责人依据真实运行证据宣告验收通过",
+          "shortGap": "人工复核耗时长，多任务混改时容易遗漏隐性耦合",
+          "shortAction": "单任务独立分支提交，附可复核运行日志",
+          "mechanisms": [
+            "发布与高风险集成改动保留人工最终确认"
+          ],
+          "blindSpots": [
+            "缺少统一提交前自检清单时，审查深度波动较大"
+          ],
+          "action": "固定 3 条提交前核查项：资源上限、失败降级、超时兜底。"
+        }
+      ],
+      "deductions": [
+        {
+          "id": "d-int-1",
+          "delta": "-24%",
+          "shortTitle": "胶水层异常与降级缺自动回归",
+          "title": "外部联动层缺少异常与降级自动化回归",
+          "detail": "网络中断切路、存储满载或回调停发等场景目前主要靠手工发现。",
+          "featureId": "dual-channel-sync"
+        },
+        {
+          "id": "d-int-2",
+          "delta": "-14% 封顶",
+          "shortTitle": "当前版本真实运行证据未知",
+          "title": "缺少当前版本在目标环境的最新运行验证证据",
+          "detail": "只读审查未看到最新真实环境回归报告，按保守上限计分。",
+          "featureId": "context-auto-wake"
+        },
+        {
+          "id": "d-int-3",
+          "delta": "-10%",
+          "shortTitle": "胶水层状态与外部回调耦合",
+          "title": "胶水层仍承担部分超时与重试状态",
+          "detail": "增加理解与单测成本，修改时易引入跨模块副作用。",
+          "featureId": "offline-outbox"
+        }
+      ],
+      "openQuestions": [
+        "外部联动层的高频故障中，哪些最值得优先做轻量替身回归，哪些保留人工实测？"
+      ],
+      "nextImprovement": {
+        "shortTitle": "把 Top 3 集成故障沉淀为轻量替身回归",
+        "title": "围绕弱网切路、队列满载与超时兜底建立轻量替身回归用例",
+        "targetRange": "52% → 72%",
+        "cost": "1–2 天",
+        "experiment": "构造 3 个已知故障注入样例，验证旧逻辑必败、修复后可在快检中秒级通过。",
+        "triggers": ["完成 3 类故障替身回归验证", "接入新外部依赖或调整部署环境"]
+      }
+    }
+  ]
+}

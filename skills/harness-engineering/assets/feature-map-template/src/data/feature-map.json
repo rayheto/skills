@@ -1,0 +1,239 @@
+{
+  "project": {
+    "name": "Example Project",
+    "subtitle": "可视化 Feature Map · 人机共享词汇表模板",
+    "version": "1.0.0",
+    "note": "替换本文件即可适配任意项目：人按业务功能与口头别名沟通，AI 按同一节点定位代码与验证入口。"
+  },
+  "glossary": [
+    {
+      "humanTerm": "纯逻辑核心",
+      "techTerm": "core / domain / pure",
+      "plainMeaning": "不依赖外部硬件或网络、只做规则计算和状态转移的代码，可在本地秒级自动测试。"
+    },
+    {
+      "humanTerm": "外部联动层",
+      "techTerm": "adapters / integration glue",
+      "plainMeaning": "真正对接数据库、外设、网络或界面框架的胶水代码，常需要集成或实机验证。"
+    },
+    {
+      "humanTerm": "离线缓存队列",
+      "techTerm": "persistent ring / outbox",
+      "plainMeaning": "断网或故障时把待处理记录落盘保留，空间满时按约定策略淘汰而不拖垮主流程。"
+    }
+  ],
+  "features": [
+    {
+      "id": "display-power",
+      "title": "界面亮屏与省电熄屏",
+      "aliases": ["息屏", "省电待机", "点亮界面", "唤醒显示"],
+      "status": "shipped",
+      "harness": {
+        "tier": "blue",
+        "label": "较强覆盖",
+        "detail": "状态切换与超时规则已有自动测试；真实界面渲染可配截图核对"
+      },
+      "summary": "控制界面在“活跃展示”与“低功耗熄屏”间切换：有交互时即时点亮，超时无操作自动熄屏省电。",
+      "behavior": {
+        "trigger": "用户点击/按键唤醒，或达到无操作超时阈值",
+        "outcome": "唤醒时先完成首帧刷新再点亮；超时则熄屏并暂停高频渲染",
+        "fallback": "唤醒信号抖动做防抖处理；显示异常不阻塞后台核心任务"
+      },
+      "promptExample": "调整「界面亮屏与省电熄屏」的无操作超时为 15 秒，并确保唤醒瞬间不闪烁。",
+      "visual": {
+        "kind": "state-frames",
+        "frameStyle": "phone",
+        "intervalMs": 2600,
+        "steps": [
+          {
+            "key": "awake",
+            "label": "点亮活跃",
+            "badge": "活跃显示中",
+            "caption": "先刷出最新首帧再开启显示，交互即时响应",
+            "accent": "#38bdf8",
+            "screenTitle": "主工作台",
+            "screenLines": ["状态：运行正常", "实时指标：98%", "上次同步：刚刚"]
+          },
+          {
+            "key": "sleep",
+            "label": "熄屏省电",
+            "badge": "低功耗待机",
+            "caption": "关闭背光与高频刷新，后台采集和同步保持运行",
+            "accent": "#64748b",
+            "dimmed": true,
+            "screenTitle": "熄屏省电",
+            "screenLines": ["轻触或触发事件唤醒"]
+          }
+        ]
+      },
+      "codeRefs": [
+        {
+          "path": "src/features/display/pure/power_policy.ts",
+          "role": "亮熄屏超时状态机（纯逻辑）",
+          "layer": "pure"
+        },
+        {
+          "path": "src/features/display/display_service.ts",
+          "role": "显示输出与交互事件联动",
+          "layer": "ui"
+        }
+      ],
+      "verifyRefs": [
+        "单元测试：验证超时熄屏与防抖唤醒时序",
+        "界面快照：替换 steps[].image 为真实截图即可在节点中直接核对 UI"
+      ],
+      "position": { "x": 40, "y": 40 }
+    },
+    {
+      "id": "context-auto-wake",
+      "title": "姿态／环境自动唤醒",
+      "aliases": ["自动亮屏", "姿态唤醒", "无感点亮", "智能熄屏"],
+      "status": "planned",
+      "harness": {
+        "tier": "white",
+        "label": "未知（规划中）",
+        "detail": "基于「界面亮屏与省电熄屏」演化，尚待补齐传感器判定规则与误触回放测试"
+      },
+      "summary": "在基础亮熄屏能力上叠加姿态或环境信号：检测到使用意图时自动点亮，放下时自动熄屏。",
+      "behavior": {
+        "trigger": "姿态角或接近传感器进入预设触发窗口",
+        "outcome": "低延迟调用「界面亮屏与省电熄屏」切换显示状态",
+        "fallback": "周期性抖动经滤波抑制防误触；传感器异常自动退回手动唤醒"
+      },
+      "promptExample": "基于「界面亮屏与省电熄屏」演化出「姿态／环境自动唤醒」，先写纯判定逻辑和误触回放用例。",
+      "visual": {
+        "kind": "custom",
+        "name": "tilt-wake-demo"
+      },
+      "codeRefs": [
+        {
+          "path": "src/features/display/pure/context_wake.ts（拟议）",
+          "role": "触发窗口与防误触滤波纯逻辑",
+          "layer": "pure"
+        }
+      ],
+      "verifyRefs": [
+        "录制正常触发与干扰样本序列做离线回放测试（拟议）"
+      ],
+      "position": { "x": 580, "y": 40 }
+    },
+    {
+      "id": "offline-outbox",
+      "title": "离线持久化缓存队列",
+      "aliases": ["本地小本子", "断网缓存", "环形存储", "坏数据恢复"],
+      "status": "shipped",
+      "harness": {
+        "tier": "green",
+        "label": "强覆盖",
+        "detail": "满载覆盖最旧与坏记录跳过恢复均有反例单测"
+      },
+      "summary": "下游不可用时将待发送事件落盘保存；队列满时按策略覆盖最旧非在途记录，重启遇到损坏项自动跳过。",
+      "behavior": {
+        "trigger": "业务产生新事件，或进程重启恢复历史未确认记录",
+        "outcome": "完整校验落盘并保留唯一编号，待下游确认后再回收空间",
+        "fallback": "空间满时覆盖最旧未锁定记录并计数；损坏条目跳过继续恢复不阻塞启动"
+      },
+      "promptExample": "为「离线持久化缓存队列」增加单条记录校验和，确保半写脏数据重启时会被跳过。",
+      "visual": {
+        "kind": "slot-ring",
+        "title": "持久化环形队列（纯后台能力）",
+        "capacity": 8,
+        "initialFilled": 5,
+        "normalNote": "落盘保留原身份，收到下游业务确认后释放槽位",
+        "overflowNote": "队列已满 → 自动覆盖最旧未锁定槽位，不拖垮主流程",
+        "corruptNote": "重启扫描跳过损坏槽位，正常完成恢复"
+      },
+      "codeRefs": [
+        {
+          "path": "src/features/outbox/pure/ring_queue.ts",
+          "role": "容量淘汰与恢复状态机",
+          "layer": "pure"
+        },
+        {
+          "path": "src/adapters/storage/kv_store.ts",
+          "role": "持久化存储适配层",
+          "layer": "driver"
+        }
+      ],
+      "verifyRefs": [
+        "主机单测：覆盖满载淘汰、损坏跳过与重复确认幂等"
+      ],
+      "position": { "x": 40, "y": 460 }
+    },
+    {
+      "id": "dual-channel-sync",
+      "title": "主备双通道数据上报",
+      "aliases": ["双路切换", "弱网降级", "自动补传", "故障回落"],
+      "status": "evolving",
+      "harness": {
+        "tier": "yellow",
+        "label": "部分覆盖",
+        "detail": "切路决策有单测；弱网真实超时与重连仍需联调验证"
+      },
+      "summary": "优先走主通道直传；主通道异常或超时自动切换到备用通道接管，并沿用原记录编号补传离线队列。",
+      "behavior": {
+        "trigger": "离线缓存队列有待发送记录，或主通道连续失败达到阈值",
+        "outcome": "平滑切换备路继续送达，确认后通知缓存队列删除对应记录",
+        "fallback": "双通道均不可用时退避等待，不丢弃未确认记录"
+      },
+      "promptExample": "在「主备双通道数据上报」中增加主通道恢复后的防抖回切窗口，避免频繁来回切路。",
+      "visual": {
+        "kind": "flow-switch",
+        "sourceLabel": "客户端",
+        "targetLabel": "服务端",
+        "primary": {
+          "label": "主通道直传",
+          "activeNote": "主通道畅通，低延迟直传",
+          "failedNote": "主通道故障 ×"
+        },
+        "fallback": {
+          "label": "备用通道接管",
+          "activeNote": "备路已接管并补传离线记录 ✓",
+          "standbyNote": "备用通道待命"
+        },
+        "normalBtn": "主通道正常",
+        "fallbackBtn": "模拟主路中断"
+      },
+      "codeRefs": [
+        {
+          "path": "src/features/sync/pure/link_policy.ts",
+          "role": "选路、退避与回切纯逻辑",
+          "layer": "pure"
+        },
+        {
+          "path": "src/features/sync/sync_worker.ts",
+          "role": "实际网络发送执行层",
+          "layer": "glue"
+        }
+      ],
+      "verifyRefs": [
+        "单元测试：断言失败计数切路与恢复防抖",
+        "端到端测试：断网切换与离线补传对账"
+      ],
+      "position": { "x": 580, "y": 460 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-power-wake",
+      "source": "display-power",
+      "target": "context-auto-wake",
+      "kind": "evolve",
+      "label": "演化：叠加姿态／环境自动触发"
+    },
+    {
+      "id": "e-outbox-sync",
+      "source": "offline-outbox",
+      "target": "dual-channel-sync",
+      "kind": "feed",
+      "label": "取出待传 · 确认后释放"
+    },
+    {
+      "id": "e-sync-display",
+      "source": "dual-channel-sync",
+      "target": "display-power",
+      "kind": "feed",
+      "label": "同步状态上屏展示"
+    }
+  ]
+}
