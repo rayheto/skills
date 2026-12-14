@@ -1,0 +1,95 @@
+{
+  "cap": 8,
+  "handoff": 2,
+  "expert_rate": 4,
+  "acceptance": [
+    "AC0",
+    "AC1",
+    "AC2"
+  ],
+  "atoms": [
+    {
+      "id": "inspect",
+      "action": "定位停止入口及计数器",
+      "deps": [],
+      "checks": [
+        "AC0"
+      ],
+      "choices": [],
+      "modules": [
+        "rtc"
+      ],
+      "cases": [
+        "缺计数器"
+      ],
+      "context": 900,
+      "risk": 0,
+      "unresolved": []
+    },
+    {
+      "id": "isolate",
+      "action": "按已确认的所有权规则隔离旧会话",
+      "deps": [
+        "inspect"
+      ],
+      "checks": [
+        "AC1"
+      ],
+      "choices": [
+        "选择已许可的局部同步实现"
+      ],
+      "modules": [
+        "rtc",
+        "queue"
+      ],
+      "cases": [
+        "重复停止",
+        "旧回调迟到"
+      ],
+      "context": 2000,
+      "risk": 2,
+      "unresolved": []
+    },
+    {
+      "id": "replay",
+      "action": "重放重复停止并核对资源计数",
+      "deps": [
+        "isolate"
+      ],
+      "checks": [
+        "AC1"
+      ],
+      "choices": [],
+      "modules": [
+        "test"
+      ],
+      "cases": [
+        "双停止"
+      ],
+      "context": 800,
+      "risk": 1,
+      "unresolved": []
+    },
+    {
+      "id": "reconnect",
+      "action": "重放快速重连并核对 B 帧序列",
+      "deps": [
+        "replay"
+      ],
+      "checks": [
+        "AC2"
+      ],
+      "choices": [],
+      "modules": [
+        "test"
+      ],
+      "cases": [
+        "旧回调恢复",
+        "B 持续传输"
+      ],
+      "context": 1200,
+      "risk": 1,
+      "unresolved": []
+    }
+  ]
+}
