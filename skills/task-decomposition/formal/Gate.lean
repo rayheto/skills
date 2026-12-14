@@ -37,18 +37,20 @@ def ordered (seen : List Nat) : List Atom → Bool
       a.deps.all (fun d => seen.contains d) && ordered (a.id :: seen) rest
 
 def valid (src : List Atom) (acs : List Nat) (cap : Nat) (plan : List Card) : Bool :=
-  !src.isEmpty && !acs.isEmpty && ordered [] src &&
+  ((!src.isEmpty && !acs.isEmpty && ordered [] src &&
   src.all (fun a => decide (a.unresolved = 0) && !a.checks.isEmpty &&
     a.checks.all (fun k => acs.contains k)) &&
-  acs.all (fun k => (src.flatMap Atom.checks).contains k) &&
-  decide (plan.flatMap Card.items = src) &&
+  acs.all (fun k => (src.flatMap Atom.checks).contains k)) &&
+  decide (plan.flatMap Card.items = src)) &&
   plan.all (validCard cap)
 
 theorem lowBound (cap : Nat) (xs : List Atom)
     (h : validCard cap ⟨true, xs⟩ = true) :
     score xs ≤ cap ∧ ∀ a ∈ xs, a.risk ≤ 1 := by
-  simp [validCard, eligible, List.all_eq_true] at h
-  exact h.2
+  unfold validCard at h
+  simp only [Bool.and_eq_true] at h
+  have e : eligible xs cap = true := by simpa using h.2
+  simpa [eligible, List.all_eq_true] using e
 
 theorem preserves (src : List Atom) (acs : List Nat) (cap : Nat) (plan : List Card)
     (h : valid src acs cap plan = true) : plan.flatMap Card.items = src := by
