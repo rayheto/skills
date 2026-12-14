@@ -1,0 +1,28 @@
+name: Task decomposition Lean
+on:
+  push:
+    branches: ['feat/task-decomposition']
+    paths: ['skills/task-decomposition/**', '.github/workflows/task-decomposition-lean.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: skills/task-decomposition
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test_gate.py
+      - name: Install Lean 4.19.0
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y elan
+          elan default leanprover/lean4:v4.19.0
+          lean --version
+      - run: lean formal/Gate.lean
+      - run: python3 scripts/decompose.py examples/rtc.json
+      - run: python3 scripts/test_gate.py --lean
