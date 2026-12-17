@@ -6,7 +6,7 @@
 
 | Skill | 用途 |
 | --- | --- |
-| [Harness 工程共建](skills/harness-engineering/SKILL.md) | 与用户共同设计项目 harness、按五层颜色分档与 0%–100% 信任度审查可信边界，并提供可复用的双视图可视化工作台模板。 |
+| [Harness 工程共建](skills/harness-engineering/SKILL.md) | 与用户共同设计项目 harness、按五层颜色分档与 0%–100% 信任度审查可信边界，并提供可复用的四页可视化工作台模板（功能地图、架构设计、可信度、设计决策）。 |
 
 ## Harness 工程共建
 

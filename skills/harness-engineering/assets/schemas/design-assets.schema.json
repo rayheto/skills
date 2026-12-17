@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harness-engineering.local/schemas/design-assets.schema.json",
+  "title": "DesignAssetsDocument",
+  "type": "object",
+  "required": ["schemaVersion", "claims", "assumptions", "traces", "evidence", "recovery"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 2 },
+    "source": {
+      "type": "object",
+      "properties": {
+        "revision": { "type": "string" },
+        "scope": { "type": "string" },
+        "verification": { "type": "string" }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "featureId", "statement", "requiredPoint", "assumptionIds"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "featureId": { "type": "string", "minLength": 1 },
+          "statement": { "type": "string", "minLength": 1 },
+          "requiredPoint": { "type": "string" },
+          "assumptionIds": { "type": "array", "items": { "type": "string" } },
+          "state": { "type": "string", "enum": ["verified", "partial", "unknown", "reverify", "failed"] },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text", "basisRefs", "revision", "state"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "basisRefs": { "type": "array", "items": { "type": "string" } },
+          "revision": { "type": "integer", "minimum": 1 },
+          "state": { "type": "string", "enum": ["confirmed", "provisional", "unknown", "disproven"] }
+        }
+      }
+    },
+    "traces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "claimId", "kind", "events"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "claimId": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["illustrative", "simulated", "measured"] },
+          "sourceRef": { "type": "string" },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 },
+                "sourceRef": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "claimId", "point", "basisIds", "assumptionIds", "snapshot", "environment", "result", "artifactRef"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "claimId": { "type": "string", "minLength": 1 },
+          "point": { "type": "string" },
+          "basisIds": { "type": "array", "items": { "type": "string" } },
+          "assumptionIds": { "type": "array", "items": { "type": "string" } },
+          "snapshot": { "type": "string" },
+          "environment": { "type": "string" },
+          "result": { "type": "string" },
+          "artifactRef": { "type": "string" },
+          "freshness": { "type": "string", "enum": ["current", "stale", "unknown"] }
+        }
+      }
+    },
+    "recovery": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["claimId", "trigger", "procedureRef"],
+        "properties": {
+          "claimId": { "type": "string", "minLength": 1 },
+          "trigger": { "type": "string" },
+          "procedureRef": { "type": "string" },
+          "checkRef": { "type": "string" },
+          "verifiedAt": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

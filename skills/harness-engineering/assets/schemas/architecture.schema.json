@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harness-engineering.local/schemas/architecture.schema.json",
+  "title": "ArchitectureDocument",
+  "type": "object",
+  "required": ["schemaVersion", "source", "views"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 2 },
+    "source": {
+      "type": "object",
+      "required": ["revision", "scope", "verification"],
+      "properties": {
+        "revision": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "minLength": 1 },
+        "verification": { "type": "string", "minLength": 1 },
+        "extractedAt": { "type": "string" }
+      }
+    },
+    "views": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "layer", "layerLabel", "kind", "summary", "featureIds", "sourceRefs", "epistemicStatus", "evidenceState"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "layer": { "type": "string", "enum": ["system", "model", "dataflow", "sequence", "deployment", "subview"] },
+          "layerLabel": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["graph", "sequence"] },
+          "summary": { "type": "string", "minLength": 1 },
+          "parentViewId": { "type": "string" },
+          "parentNodeId": { "type": "string" },
+          "featureIds": { "type": "array", "items": { "type": "string" } },
+          "sourceRefs": { "type": "array", "items": { "type": "string" } },
+          "epistemicStatus": { "type": "string", "enum": ["extracted_fact", "inferred", "confirmed", "unknown"] },
+          "evidenceState": { "type": "string", "minLength": 1 },
+          "notes": {
+            "type": "object",
+            "properties": {
+              "fact": { "type": "string" },
+              "boundaries": { "type": "string" },
+              "unknowns": { "type": "string" }
+            }
+          },
+          "diagramSource": {
+            "type": "object",
+            "required": ["format", "code"],
+            "properties": {
+              "format": { "type": "string", "enum": ["mermaid", "json-graph"] },
+              "code": { "type": "string" }
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "x", "y", "width", "height"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 },
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "width": { "type": "number", "exclusiveMinimum": 0 },
+                "height": { "type": "number", "exclusiveMinimum": 0 },
+                "tone": { "type": "string", "enum": ["blue", "slate", "amber", "emerald", "violet"] }
+              }
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "role", "x", "y", "responsibility", "sourceRefs", "epistemicStatus", "evidenceState", "featureIds"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 },
+                "subtitle": { "type": "string" },
+                "role": { "type": "string", "minLength": 1 },
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "width": { "type": "number" },
+                "height": { "type": "number" },
+                "specs": { "type": "array", "items": { "type": "string" } },
+                "responsibility": { "type": "string" },
+                "sourceRefs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["path"],
+                    "properties": {
+                      "path": { "type": "string", "minLength": 1 },
+                      "role": { "type": "string" }
+                    }
+                  }
+                },
+                "epistemicStatus": { "type": "string", "enum": ["extracted_fact", "inferred", "confirmed", "unknown"] },
+                "evidenceState": { "type": "string" },
+                "freshness": { "type": "string", "enum": ["current", "stale", "unknown"] },
+                "featureIds": { "type": "array", "items": { "type": "string" } },
+                "decisionIds": { "type": "array", "items": { "type": "string" } },
+                "subViewId": { "type": "string" }
+              }
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "source", "target", "label", "kind"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "source": { "type": "string", "minLength": 1 },
+                "target": { "type": "string", "minLength": 1 },
+                "label": { "type": "string" },
+                "kind": { "type": "string", "enum": ["data", "control", "state", "boundary", "guard", "conditional"] },
+                "tensorOrPayload": { "type": "string" },
+                "sourceRef": { "type": "string" },
+                "epistemicStatus": { "type": "string", "enum": ["extracted_fact", "inferred", "confirmed", "unknown"] }
+              }
+            }
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "role", "sourceRefs", "featureIds", "epistemicStatus", "evidenceState"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 },
+                "role": { "type": "string" },
+                "specs": { "type": "array", "items": { "type": "string" } },
+                "sourceRefs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["path"],
+                    "properties": {
+                      "path": { "type": "string", "minLength": 1 },
+                      "role": { "type": "string" }
+                    }
+                  }
+                },
+                "featureIds": { "type": "array", "items": { "type": "string" } },
+                "decisionIds": { "type": "array", "items": { "type": "string" } },
+                "epistemicStatus": { "type": "string", "enum": ["extracted_fact", "inferred", "confirmed", "unknown"] },
+                "evidenceState": { "type": "string" }
+              }
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "order", "from", "to", "label", "detail", "sourceRefs", "epistemicStatus", "evidenceState", "featureIds"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "order": { "type": "integer", "minimum": 1 },
+                "from": { "type": "string", "minLength": 1 },
+                "to": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 },
+                "payload": { "type": "string" },
+                "detail": { "type": "string" },
+                "kind": { "type": "string", "enum": ["call", "state", "return", "guard", "flush"] },
+                "sourceRefs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["path"],
+                    "properties": {
+                      "path": { "type": "string", "minLength": 1 },
+                      "role": { "type": "string" }
+                    }
+                  }
+                },
+                "epistemicStatus": { "type": "string", "enum": ["extracted_fact", "inferred", "confirmed", "unknown"] },
+                "evidenceState": { "type": "string" },
+                "freshness": { "type": "string", "enum": ["current", "stale", "unknown"] },
+                "featureIds": { "type": "array", "items": { "type": "string" } },
+                "decisionIds": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          },
+          "stateBudgetNotes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

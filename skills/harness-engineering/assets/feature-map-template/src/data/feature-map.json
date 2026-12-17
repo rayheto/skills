@@ -1,239 +1,235 @@
 {
   "project": {
-    "name": "Example Project",
-    "subtitle": "可视化 Feature Map · 人机共享词汇表模板",
-    "version": "1.0.0",
-    "note": "替换本文件即可适配任意项目：人按业务功能与口头别名沟通，AI 按同一节点定位代码与验证入口。"
+    "name": "Config Sync CLI（最小公开示例）",
+    "shortName": "ConfigSync",
+    "canvasTitle": "Config Sync CLI · 功能与行为地图",
+    "subtitle": "声明式配置校验、原子落盘与快照回滚最小示例",
+    "version": "example-v2.1",
+    "revision": "example-0001",
+    "note": "本示例为 harness-engineering 通用工作台模板自带的最小公开样例，不代表任何真实业务仓库。",
+    "demoDisclaimer": "示例动画仅作契约示意 · 真实项目请替换为本仓库核实数据"
   },
   "glossary": [
     {
-      "humanTerm": "纯逻辑核心",
-      "techTerm": "core / domain / pure",
-      "plainMeaning": "不依赖外部硬件或网络、只做规则计算和状态转移的代码，可在本地秒级自动测试。"
+      "humanTerm": "干跑门禁（先查后写）",
+      "techTerm": "SchemaValidator.validate()",
+      "plainMeaning": "在修改目标目录前先校验字段与引用完整，不合法直接中断，避免半截配置污染运行环境。"
     },
     {
-      "humanTerm": "外部联动层",
-      "techTerm": "adapters / integration glue",
-      "plainMeaning": "真正对接数据库、外设、网络或界面框架的胶水代码，常需要集成或实机验证。"
+      "humanTerm": "原子替换",
+      "techTerm": "writeTemp + fsync + os.replace",
+      "plainMeaning": "先写临时文件再一次性替换目标路径，避免写入中断导致目标文件损坏。"
     },
     {
-      "humanTerm": "离线缓存队列",
-      "techTerm": "persistent ring / outbox",
-      "plainMeaning": "断网或故障时把待处理记录落盘保留，空间满时按约定策略淘汰而不拖垮主流程。"
+      "humanTerm": "有界回滚环",
+      "techTerm": "SnapshotRing(capacity=6)",
+      "plainMeaning": "保留最近 N 次已校验快照，超额自动覆盖最旧版本，遇到损坏快照跳过并继续扫描。"
     }
   ],
   "features": [
     {
-      "id": "display-power",
-      "title": "界面亮屏与省电熄屏",
-      "aliases": ["息屏", "省电待机", "点亮界面", "唤醒显示"],
+      "id": "schema-gate",
+      "title": "配置 Schema 预检",
+      "shortLabel": "Schema 预检",
+      "shortNote": "落盘前校验必需字段、枚举与引用完整，拒绝未知关键字段。",
+      "aliases": ["配置检查", "干跑校验", "schema-gate"],
       "status": "shipped",
       "harness": {
         "tier": "blue",
         "label": "较强覆盖",
-        "detail": "状态切换与超时规则已有自动测试；真实界面渲染可配截图核对"
+        "detail": "已有契约单测与非法字段反例测试（示例口径）。"
       },
-      "summary": "控制界面在“活跃展示”与“低功耗熄屏”间切换：有交互时即时点亮，超时无操作自动熄屏省电。",
+      "summary": "读取源配置清单并按 JSON Schema 校验必填项、枚举值与跨文件引用。",
       "behavior": {
-        "trigger": "用户点击/按键唤醒，或达到无操作超时阈值",
-        "outcome": "唤醒时先完成首帧刷新再点亮；超时则熄屏并暂停高频渲染",
-        "fallback": "唤醒信号抖动做防抖处理；显示异常不阻塞后台核心任务"
+        "trigger": "执行 config-sync check --input <config.json>",
+        "outcome": "输出结构化校验摘要与内容 SHA-256 指纹",
+        "fallback": "缺少必填项、重复 ID 或类型错误时返回非零退出码并中止写入"
       },
-      "promptExample": "调整「界面亮屏与省电熄屏」的无操作超时为 15 秒，并确保唤醒瞬间不闪烁。",
+      "currentBehavior": {
+        "revision": "example-0001",
+        "trigger": "调用 CLI check 或 sync 前置校验钩子",
+        "outcome": "解析配置、拒绝重复键与悬空引用，输出规范化摘要",
+        "fallback": "发现非法字段或路径越界时直接抛 ValidationError 并保持目标目录不变",
+        "refs": ["src/validator.py:18-64"],
+        "checkSuggestion": "构造缺字段、重复 ID 与路径越界三个负例，断言退出码非零且目标目录零改动。",
+        "changeChecklist": "改动 Schema 字段时同步更新校验规则、架构数据流与反例测试。"
+      },
+      "promptExample": "为「配置 Schema 预检」新增环境变量占位符校验前，先补齐缺失变量与非法转义两条反例测试。",
       "visual": {
         "kind": "state-frames",
-        "frameStyle": "phone",
+        "frameStyle": "plain",
         "intervalMs": 2600,
         "steps": [
           {
-            "key": "awake",
-            "label": "点亮活跃",
-            "badge": "活跃显示中",
-            "caption": "先刷出最新首帧再开启显示，交互即时响应",
+            "key": "parse",
+            "label": "解析与哈希",
+            "badge": "SHA-256 指纹",
+            "caption": "读取输入配置并计算内容摘要，拒绝重复键",
             "accent": "#38bdf8",
-            "screenTitle": "主工作台",
-            "screenLines": ["状态：运行正常", "实时指标：98%", "上次同步：刚刚"]
+            "screenTitle": "validator.py",
+            "screenLines": ["strict_json: ok", "dup_keys: 0", "sha256: locked"]
           },
           {
-            "key": "sleep",
-            "label": "熄屏省电",
-            "badge": "低功耗待机",
-            "caption": "关闭背光与高频刷新，后台采集和同步保持运行",
-            "accent": "#64748b",
-            "dimmed": true,
-            "screenTitle": "熄屏省电",
-            "screenLines": ["轻触或触发事件唤醒"]
+            "key": "reject",
+            "label": "非法拦截",
+            "badge": "Fail-Closed",
+            "caption": "发现悬空引用或越界路径立即中止，不触碰目标文件",
+            "accent": "#f59e0b",
+            "screenTitle": "Gate Blocked",
+            "screenLines": ["dangling_ref -> exit 2", "target untouched"]
           }
         ]
       },
       "codeRefs": [
-        {
-          "path": "src/features/display/pure/power_policy.ts",
-          "role": "亮熄屏超时状态机（纯逻辑）",
-          "layer": "pure"
-        },
-        {
-          "path": "src/features/display/display_service.ts",
-          "role": "显示输出与交互事件联动",
-          "layer": "ui"
-        }
+        { "path": "src/validator.py", "role": "Schema 与引用完整性校验", "layer": "pure" }
       ],
       "verifyRefs": [
-        "单元测试：验证超时熄屏与防抖唤醒时序",
-        "界面快照：替换 steps[].image 为真实截图即可在节点中直接核对 UI"
+        "示例验证：pytest tests/test_validator.py（含 3 条非法配置反例）"
       ],
-      "position": { "x": 40, "y": 40 }
+      "position": { "x": 30, "y": 40 }
     },
     {
-      "id": "context-auto-wake",
-      "title": "姿态／环境自动唤醒",
-      "aliases": ["自动亮屏", "姿态唤醒", "无感点亮", "智能熄屏"],
-      "status": "planned",
-      "harness": {
-        "tier": "white",
-        "label": "未知（规划中）",
-        "detail": "基于「界面亮屏与省电熄屏」演化，尚待补齐传感器判定规则与误触回放测试"
-      },
-      "summary": "在基础亮熄屏能力上叠加姿态或环境信号：检测到使用意图时自动点亮，放下时自动熄屏。",
-      "behavior": {
-        "trigger": "姿态角或接近传感器进入预设触发窗口",
-        "outcome": "低延迟调用「界面亮屏与省电熄屏」切换显示状态",
-        "fallback": "周期性抖动经滤波抑制防误触；传感器异常自动退回手动唤醒"
-      },
-      "promptExample": "基于「界面亮屏与省电熄屏」演化出「姿态／环境自动唤醒」，先写纯判定逻辑和误触回放用例。",
-      "visual": {
-        "kind": "custom",
-        "name": "tilt-wake-demo"
-      },
-      "codeRefs": [
-        {
-          "path": "src/features/display/pure/context_wake.ts（拟议）",
-          "role": "触发窗口与防误触滤波纯逻辑",
-          "layer": "pure"
-        }
-      ],
-      "verifyRefs": [
-        "录制正常触发与干扰样本序列做离线回放测试（拟议）"
-      ],
-      "position": { "x": 580, "y": 40 }
-    },
-    {
-      "id": "offline-outbox",
-      "title": "离线持久化缓存队列",
-      "aliases": ["本地小本子", "断网缓存", "环形存储", "坏数据恢复"],
+      "id": "atomic-sync",
+      "title": "原子同步与落盘",
+      "shortLabel": "原子落盘",
+      "shortNote": "通过 Schema 门禁后写临时文件并原子替换目标路径。",
+      "aliases": ["同步写入", "原子替换", "atomic-sync"],
       "status": "shipped",
       "harness": {
-        "tier": "green",
-        "label": "强覆盖",
-        "detail": "满载覆盖最旧与坏记录跳过恢复均有反例单测"
+        "tier": "blue",
+        "label": "较强覆盖",
+        "detail": "已有临时目录原子替换与异常回滚单测（示例口径）。"
       },
-      "summary": "下游不可用时将待发送事件落盘保存；队列满时按策略覆盖最旧非在途记录，重启遇到损坏项自动跳过。",
+      "summary": "接收已校验配置，先写入同分区临时文件并刷新磁盘，再执行原子替换。",
       "behavior": {
-        "trigger": "业务产生新事件，或进程重启恢复历史未确认记录",
-        "outcome": "完整校验落盘并保留唯一编号，待下游确认后再回收空间",
-        "fallback": "空间满时覆盖最旧未锁定记录并计数；损坏条目跳过继续恢复不阻塞启动"
+        "trigger": "执行 config-sync apply --input <config.json> --target <dir>",
+        "outcome": "目标路径一次性切换到新版本，同时登记新快照记录",
+        "fallback": "磁盘空间不足或权限异常时清理临时文件，旧配置保持可用"
       },
-      "promptExample": "为「离线持久化缓存队列」增加单条记录校验和，确保半写脏数据重启时会被跳过。",
+      "currentBehavior": {
+        "revision": "example-0001",
+        "trigger": "通过 Schema 门禁后进入 apply 写入阶段",
+        "outcome": "写入临时文件、fsync 并执行原子 rename",
+        "fallback": "校验失败或写入异常时删除临时文件，不覆写目标配置",
+        "refs": ["src/sync.py:22-78"],
+        "checkSuggestion": "模拟写入中途异常，断言目标目录内容与校验前哈希一致。",
+        "changeChecklist": "修改落盘顺序或跨文件系统支持时，复核原子性假设与快照一致性。"
+      },
+      "promptExample": "审查「原子同步与落盘」跨挂载点写入风险，确认异常时不会破坏现有目标配置。",
       "visual": {
-        "kind": "slot-ring",
-        "title": "持久化环形队列（纯后台能力）",
-        "capacity": 8,
-        "initialFilled": 5,
-        "normalNote": "落盘保留原身份，收到下游业务确认后释放槽位",
-        "overflowNote": "队列已满 → 自动覆盖最旧未锁定槽位，不拖垮主流程",
-        "corruptNote": "重启扫描跳过损坏槽位，正常完成恢复"
+        "kind": "custom",
+        "name": "sync-pipeline-guard"
       },
       "codeRefs": [
-        {
-          "path": "src/features/outbox/pure/ring_queue.ts",
-          "role": "容量淘汰与恢复状态机",
-          "layer": "pure"
-        },
-        {
-          "path": "src/adapters/storage/kv_store.ts",
-          "role": "持久化存储适配层",
-          "layer": "driver"
-        }
+        { "path": "src/sync.py", "role": "临时文件写入、fsync 与原子替换", "layer": "driver" }
       ],
       "verifyRefs": [
-        "主机单测：覆盖满载淘汰、损坏跳过与重复确认幂等"
+        "示例验证：pytest tests/test_sync.py（中断注入保持旧版不变）"
       ],
-      "position": { "x": 40, "y": 460 }
+      "position": { "x": 450, "y": 40 }
     },
     {
-      "id": "dual-channel-sync",
-      "title": "主备双通道数据上报",
-      "aliases": ["双路切换", "弱网降级", "自动补传", "故障回落"],
+      "id": "source-fetcher",
+      "title": "主备配置拉取",
+      "shortLabel": "主备拉取",
+      "shortNote": "支持远端只读拉取与本地离线镜像切换。",
+      "aliases": ["配置拉取", "离线镜像", "fetcher"],
       "status": "evolving",
       "harness": {
         "tier": "yellow",
         "label": "部分覆盖",
-        "detail": "切路决策有单测；弱网真实超时与重连仍需联调验证"
+        "detail": "离线镜像路径已测，远端超时重试边界尚未在真实网络演练。"
       },
-      "summary": "优先走主通道直传；主通道异常或超时自动切换到备用通道接管，并沿用原记录编号补传离线队列。",
+      "summary": "优先从主源拉取只读清单，离线或超时时切至本地镜像并显式标记来源。",
       "behavior": {
-        "trigger": "离线缓存队列有待发送记录，或主通道连续失败达到阈值",
-        "outcome": "平滑切换备路继续送达，确认后通知缓存队列删除对应记录",
-        "fallback": "双通道均不可用时退避等待，不丢弃未确认记录"
+        "trigger": "执行 config-sync fetch --source <uri>",
+        "outcome": "返回只读配置副本及来源元数据",
+        "fallback": "主源不可达时切至本地镜像，二者皆不可用时明确报错不生成空配置"
       },
-      "promptExample": "在「主备双通道数据上报」中增加主通道恢复后的防抖回切窗口，避免频繁来回切路。",
+      "promptExample": "补充「主备配置拉取」超时与校验和失配测试，避免把不完整下载送入预检。",
       "visual": {
         "kind": "flow-switch",
-        "sourceLabel": "客户端",
-        "targetLabel": "服务端",
+        "sourceLabel": "配置源",
+        "targetLabel": "校验队列",
         "primary": {
-          "label": "主通道直传",
-          "activeNote": "主通道畅通，低延迟直传",
-          "failedNote": "主通道故障 ×"
+          "label": "主源只读拉取",
+          "activeNote": "主源校验和匹配 → 送入预检 ✓",
+          "failedNote": "主源不可达 ×"
         },
         "fallback": {
-          "label": "备用通道接管",
-          "activeNote": "备路已接管并补传离线记录 ✓",
-          "standbyNote": "备用通道待命"
+          "label": "本地离线镜像",
+          "activeNote": "切至本地只读镜像并标注来源 ✓",
+          "standbyNote": "离线镜像待命"
         },
-        "normalBtn": "主通道正常",
-        "fallbackBtn": "模拟主路中断"
+        "normalBtn": "主源路径",
+        "fallbackBtn": "离线切换"
       },
       "codeRefs": [
-        {
-          "path": "src/features/sync/pure/link_policy.ts",
-          "role": "选路、退避与回切纯逻辑",
-          "layer": "pure"
-        },
-        {
-          "path": "src/features/sync/sync_worker.ts",
-          "role": "实际网络发送执行层",
-          "layer": "glue"
-        }
+        { "path": "src/fetcher.py", "role": "主源与离线镜像读取适配", "layer": "glue" }
       ],
       "verifyRefs": [
-        "单元测试：断言失败计数切路与恢复防抖",
-        "端到端测试：断网切换与离线补传对账"
+        "示例验证：pytest tests/test_fetcher.py（离线路径）"
       ],
-      "position": { "x": 580, "y": 460 }
+      "position": { "x": 30, "y": 450 }
+    },
+    {
+      "id": "rollback-ring",
+      "title": "有界快照回滚环",
+      "shortLabel": "快照回滚",
+      "shortNote": "固定容量循环保存已落盘快照，损坏项跳过并告警。",
+      "aliases": ["版本回滚", "快照环", "rollback"],
+      "status": "planned",
+      "harness": {
+        "tier": "yellow",
+        "label": "部分覆盖",
+        "detail": "单测覆盖常规写入与溢出，跨重启损坏恢复待实测。"
+      },
+      "summary": "维护固定槽位快照索引，支持一键回退至上一已校验版本并跳过损坏槽位。",
+      "behavior": {
+        "trigger": "每次原子落盘登记新槽位，或执行 config-sync rollback",
+        "outcome": "按有界槽位保存最近快照，回滚时核验哈希后恢复",
+        "fallback": "遇到损坏快照跳过并报错，禁止把损坏数据写回运行目录"
+      },
+      "promptExample": "为「有界快照回滚环」补充损坏槽位跳过与回滚后哈希核对测试。",
+      "visual": {
+        "kind": "slot-ring",
+        "title": "有界快照槽位（示意）",
+        "capacity": 6,
+        "initialFilled": 4,
+        "normalNote": "每次原子落盘写入新槽位，保留摘要与时间戳",
+        "overflowNote": "达到上限后循环覆盖最旧槽位，磁盘占用有界",
+        "corruptNote": "检测到损坏槽位时自动跳过并提示人工复核"
+      },
+      "codeRefs": [
+        { "path": "src/rollback.py", "role": "环形快照索引与校验回滚", "layer": "pure" }
+      ],
+      "verifyRefs": [
+        "示例验证：pytest tests/test_rollback.py"
+      ],
+      "position": { "x": 450, "y": 450 }
     }
   ],
   "edges": [
     {
-      "id": "e-power-wake",
-      "source": "display-power",
-      "target": "context-auto-wake",
+      "id": "e-fetch-gate",
+      "source": "source-fetcher",
+      "target": "schema-gate",
+      "kind": "feed",
+      "label": "只读配置送入预检"
+    },
+    {
+      "id": "e-gate-sync",
+      "source": "schema-gate",
+      "target": "atomic-sync",
+      "kind": "feed",
+      "label": "通过门禁后允许落盘"
+    },
+    {
+      "id": "e-sync-ring",
+      "source": "atomic-sync",
+      "target": "rollback-ring",
       "kind": "evolve",
-      "label": "演化：叠加姿态／环境自动触发"
-    },
-    {
-      "id": "e-outbox-sync",
-      "source": "offline-outbox",
-      "target": "dual-channel-sync",
-      "kind": "feed",
-      "label": "取出待传 · 确认后释放"
-    },
-    {
-      "id": "e-sync-display",
-      "source": "dual-channel-sync",
-      "target": "display-power",
-      "kind": "feed",
-      "label": "同步状态上屏展示"
+      "label": "演化：落盘后归档可回滚快照"
     }
   ]
 }

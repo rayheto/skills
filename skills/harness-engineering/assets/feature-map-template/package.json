@@ -1,7 +1,8 @@
 {
-  "name": "harness-feature-map-template",
+  "name": "harness-feature-map-workbench",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.1.0",
+  "skillVersion": "2.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -10,8 +11,6 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^1.1.4",
-    "@xyflow/react": "^12.6.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

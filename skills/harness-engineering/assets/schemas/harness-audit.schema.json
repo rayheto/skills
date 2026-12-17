@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harness-engineering.local/schemas/harness-audit.schema.json",
+  "title": "HarnessAuditDocument",
+  "type": "object",
+  "required": ["meta", "scopes"],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["projectName", "commit", "auditedAt", "mode"],
+      "properties": {
+        "projectName": { "type": "string", "minLength": 1 },
+        "commit": { "type": "string", "minLength": 1 },
+        "auditedAt": { "type": "string", "minLength": 1 },
+        "mode": { "type": "string", "minLength": 1 },
+        "snapshotBanner": { "type": "string" },
+        "snapshotWarning": { "type": "string" },
+        "currentRevision": { "type": "string" },
+        "scoreLabel": { "type": "string" }
+      }
+    },
+    "scopes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "code", "title", "subtitle", "trustPercent", "verdictLevel", "shortVerdict", "boundarySummary", "layers", "deductions", "nextImprovement"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "code": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "subtitle": { "type": "string" },
+          "trustPercent": { "type": "number", "minimum": 0, "maximum": 100 },
+          "capNote": { "type": ["string", "null"] },
+          "verdictLevel": { "type": "string" },
+          "shortVerdict": { "type": "string" },
+          "boundarySummary": { "type": "string" },
+          "layers": {
+            "type": "array",
+            "minItems": 5,
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "tier", "tierLabel", "evidenceState", "headline", "shortOk", "shortGap", "shortAction", "mechanisms", "blindSpots", "action"],
+              "properties": {
+                "id": { "type": "string", "enum": ["codebase", "static-analysis", "verification", "prose", "human-review"] },
+                "name": { "type": "string" },
+                "subtitle": { "type": "string" },
+                "tier": { "type": "string", "enum": ["green", "blue", "yellow", "orange", "red", "white"] },
+                "tierLabel": { "type": "string" },
+                "evidenceState": { "type": "string" },
+                "headline": { "type": "string" },
+                "shortOk": { "type": "string" },
+                "shortGap": { "type": "string" },
+                "shortAction": { "type": "string" },
+                "mechanisms": { "type": "array", "items": { "type": "string" } },
+                "blindSpots": { "type": "array", "items": { "type": "string" } },
+                "action": { "type": "string" }
+              }
+            }
+          },
+          "deductions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "delta", "shortTitle", "title", "detail"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "delta": { "type": "string" },
+                "shortTitle": { "type": "string" },
+                "title": { "type": "string" },
+                "detail": { "type": "string" },
+                "featureId": { "type": "string" }
+              }
+            }
+          },
+          "openQuestions": { "type": "array", "items": { "type": "string" } },
+          "nextImprovement": {
+            "type": "object",
+            "required": ["shortTitle", "title", "targetRange", "cost", "experiment", "triggers"],
+            "properties": {
+              "shortTitle": { "type": "string" },
+              "title": { "type": "string" },
+              "targetRange": { "type": "string" },
+              "cost": { "type": "string" },
+              "experiment": { "type": "string" },
+              "triggers": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}
