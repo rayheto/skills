@@ -9,9 +9,9 @@ Rules (each failure prints [RULE] location: reason -> actionable fix):
       agents/openai.yaml fields, and zero broken or root-escaping local Markdown links.
   S3  Pyramid & rubric consistency: canonical 5-layer inverted pyramid, 6 color badges,
       0%-100% trust anchors, and no legacy contradictory bans across all skill docs.
-  S4  React template integrity & data schema: all required template files, safe typecheck script,
-      valid JSON schemas, strict enum checks, boolean-safe numeric checks, referential integrity
-      for edges/deductions/custom animations, and all 5 pyramid layers per audit scope.
+  S4  React template & schema integrity: all required template files, JSON schemas, validator and
+      build scripts, safe typecheck script, valid JSON data contracts (including dangling refs,
+      duplicate IDs, stale evidence, improper promotion), and CUSTOM_ANIMATION_REGISTRY checks.
   S5  Self-test (`--self-test`): injects deliberate faults into temporary copies to prove S1-S4
       detect target errors without false positives on the real skill.
 """
@@ -24,9 +24,12 @@ import re
 import shutil
 import subprocess
 import sys
+sys.dont_write_bytecode = True
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from validate_workbench_data import validate_data_dir
 
 REQUIRED_PYRAMID_LAYERS = [
     "codebase",
@@ -50,13 +53,6 @@ REQUIRED_PYRAMID_TEXT_TOKENS = [
 ]
 
 REQUIRED_COLOR_BADGES = ["🟢", "🔵", "🟡", "🟠", "🔴", "⚪"]
-
-VALID_STATUSES = {"shipped", "evolving", "planned"}
-VALID_TIERS = {"green", "blue", "yellow", "orange", "red", "white"}
-VALID_LAYERS = {"pure", "glue", "driver", "ui"}
-VALID_EDGE_KINDS = {"evolve", "feed"}
-VALID_VISUAL_KINDS = {"state-frames", "flow-switch", "slot-ring", "custom"}
-VALID_FRAME_STYLES = {"browser", "phone", "watch", "plain"}
 
 FORBIDDEN_ARTIFACT_DIRS = {"node_modules", "dist", ".vite", "__pycache__"}
 
@@ -119,10 +115,6 @@ def rel(root: Path, path: Path) -> str:
         return path.as_posix()
 
 
-def is_number(val: object) -> bool:
-    return isinstance(val, (int, float)) and not isinstance(val, bool)
-
-
 def is_scannable_text(path: Path) -> bool:
     return path.suffix.lower() in TEXT_SUFFIXES or path.name.startswith(".env")
 
@@ -141,7 +133,6 @@ def check_s1_hygiene(root: Path, rep: Report, extra_patterns: list[tuple[re.Patt
         if not path.is_file() or not is_scannable_text(path):
             continue
         if rel(root, path) == "scripts/check_skill_harness.py":
-            # 本脚本仅含通用正则，跳过自身防止规则字面量误报；仍检查 extra_patterns
             if not extra_patterns:
                 continue
             scan_patterns = extra_patterns
@@ -177,6 +168,15 @@ def check_s2_metadata_and_links(root: Path, rep: Report) -> None:
         if not desc_m or not desc_m.group(1).strip().strip('"').strip("'"):
             rep.error("S2", "SKILL.md:1", "frontmatter 的 `description` 为空或缺失", "补充非空 description。")
 
+    package_path = root / "assets/feature-map-template/package.json"
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+        version = re.search(r'^  version: "([0-9]+[.][0-9]+[.][0-9]+)"$', fm_match.group(1) if fm_match else "", re.M)
+        if not version or package["skillVersion"] != version.group(1) or not package["version"]:
+            raise ValueError("version mismatch")
+    except (OSError, ValueError, KeyError, TypeError):
+        rep.error("S2", "package.json", "工作台缺少版本或与 Skill 版本不符", "核对 SKILL.md metadata.version 与 package.json skillVersion 及 version。")
+
     openai_yaml = root / "agents" / "openai.yaml"
     if not openai_yaml.exists():
         rep.error("S2", "agents/openai.yaml", "缺少 agents/openai.yaml", "补充界面展示元数据。")
@@ -193,7 +193,6 @@ def check_s2_metadata_and_links(root: Path, rep: Report) -> None:
         if any(part in FORBIDDEN_ARTIFACT_DIRS for part in md_path.parts):
             continue
         raw_content = md_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-        # 屏蔽代码块中的示例链接，同时保留行号对应
         scrubbed = FENCED_CODE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), raw_content)
         for m in md_link_re.finditer(scrubbed):
             target = m.group(1).strip()
@@ -282,6 +281,26 @@ def extract_custom_registry_keys(custom_text: str) -> set[str]:
 
 
 def check_s4_template_integrity(root: Path, rep: Report) -> None:
+    # Check schemas and helper scripts
+    required_skill_assets = [
+        "assets/schemas/feature-map.schema.json",
+        "assets/schemas/harness-audit.schema.json",
+        "assets/schemas/architecture.schema.json",
+        "assets/schemas/decisions.schema.json",
+        "assets/schemas/design-assets.schema.json",
+        "scripts/validate_workbench_data.py",
+        "scripts/build_workbench.py",
+    ]
+    for rf in required_skill_assets:
+        p = root / rf
+        if not p.exists():
+            rep.error("S4", rf, f"缺少必需 schema 或脚本 `{rf}`", "补齐校验、构建脚本与 JSON Schema。")
+        elif p.suffix == ".json":
+            try:
+                json.loads(p.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                rep.error("S4", rf, f"Schema JSON 非法：{exc}", "修复 JSON 语法。")
+
     tpl = root / "assets" / "feature-map-template"
     if not tpl.exists():
         rep.error("S4", "assets/feature-map-template", "缺少通用 React 模板目录", "补齐标准 React 前端模板。")
@@ -300,19 +319,35 @@ def check_s4_template_integrity(root: Path, rep: Report) -> None:
         "src/App.tsx",
         "src/vite-env.d.ts",
         "src/styles/index.css",
+        "src/styles/original.css",
+        "src/styles/revision.css",
         "src/types/feature-map.ts",
         "src/utils/layout.ts",
+        "src/utils/archLayout.ts",
         "src/utils/copyText.ts",
+        "src/utils/storage.ts",
+        "src/utils/dataLoader.ts",
         "src/data/feature-map.json",
         "src/data/harness-audit.json",
+        "src/data/architecture.json",
+        "src/data/decisions.json",
+        "src/data/design-assets.json",
+        "src/extensions/README.md",
+        "src/components/PrecisionCanvas.tsx",
         "src/components/FeatureNode.tsx",
         "src/components/DetailDrawer.tsx",
+        "src/components/Contract.tsx",
+        "src/components/Playback.tsx",
+        "src/components/DrawerResizeHandle.tsx",
         "src/components/AuditDashboard.tsx",
+        "src/components/ArchitectureWorkbench.tsx",
+        "src/components/DecisionsWorkbench.tsx",
         "src/components/animations/index.tsx",
         "src/components/animations/StateFramesAnim.tsx",
         "src/components/animations/FlowSwitchAnim.tsx",
         "src/components/animations/SlotRingAnim.tsx",
         "src/components/animations/CustomAnimations.tsx",
+        "src/components/animations/GenericBehaviorFallback.tsx",
     ]
     for rf in required_files:
         if not (tpl / rf).exists():
@@ -344,131 +379,34 @@ def check_s4_template_integrity(root: Path, rep: Report) -> None:
             except json.JSONDecodeError as exc:
                 rep.error("S4", rel(root, app_tsconfig_path), f"tsconfig.app.json 非法 JSON：{exc}", "修复 JSON 语法。")
 
-    fmap_path = tpl / "src" / "data" / "feature-map.json"
-    audit_path = tpl / "src" / "data" / "harness-audit.json"
-    custom_path = tpl / "src" / "components" / "animations" / "CustomAnimations.tsx"
+    # Run data validator across template src/data
+    data_dir = tpl / "src" / "data"
+    if data_dir.is_dir():
+        val = validate_data_dir(data_dir, require_full_feature_arch_coverage=True)
+        for iss in val.issues:
+            if iss.severity == "error":
+                rep.error("S4", f"assets/feature-map-template/src/data/{iss.location}", f"[{iss.code}] {iss.message}", "修正模板数据以通过数据契约校验。")
 
-    feature_ids: set[str] = set()
-    if fmap_path.exists():
+    # Verify custom animations referenced in template example exist in CUSTOM_ANIMATION_REGISTRY
+    fmap_path = data_dir / "feature-map.json"
+    custom_path = tpl / "src" / "components" / "animations" / "CustomAnimations.tsx"
+    if fmap_path.exists() and custom_path.exists():
         try:
             fmap = json.loads(fmap_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            rep.error("S4", rel(root, fmap_path), f"feature-map.json 非法 JSON：{exc}", "修复 JSON 语法。")
-            return
-
-        custom_keys = extract_custom_registry_keys(custom_path.read_text(encoding="utf-8")) if custom_path.exists() else set()
-        features = fmap.get("features", [])
-        if not isinstance(features, list) or not features:
-            rep.error("S4", rel(root, fmap_path), "features 必须为非空数组", "至少保留 2 个示例功能节点。")
-            features = []
-
-        for feat in features:
-            fid = feat.get("id", "")
-            if not isinstance(fid, str) or not fid or fid in feature_ids:
-                rep.error("S4", rel(root, fmap_path), f"功能节点 id 缺失或重复：`{fid}`", "确保每个节点有唯一非空字符串 id。")
-            else:
-                feature_ids.add(fid)
-
-            if feat.get("status") not in VALID_STATUSES:
-                rep.error("S4", rel(root, fmap_path), f"节点 `{fid}` 的 status=`{feat.get('status')}` 非法", f"改为 {sorted(VALID_STATUSES)} 之一。")
-
-            harness = feat.get("harness", {})
-            if not isinstance(harness, dict) or harness.get("tier") not in VALID_TIERS:
-                rep.error("S4", rel(root, fmap_path), f"节点 `{fid}` 的 harness.tier=`{harness.get('tier') if isinstance(harness, dict) else harness}` 非法", f"改为 {sorted(VALID_TIERS)} 之一。")
-
-            pos = feat.get("position", {})
-            if not isinstance(pos, dict) or not is_number(pos.get("x")) or not is_number(pos.get("y")):
-                rep.error("S4", rel(root, fmap_path), f"节点 `{fid}` 的 position 必须含数值 x/y", "修正 position 为数字坐标。")
-
-            for ref in feat.get("codeRefs", []):
-                if ref.get("layer") not in VALID_LAYERS:
-                    rep.error("S4", rel(root, fmap_path), f"节点 `{fid}` 的 codeRefs.layer=`{ref.get('layer')}` 非法", f"改为 {sorted(VALID_LAYERS)} 之一。")
-
-            vis = feat.get("visual", {})
-            vkind = vis.get("kind") if isinstance(vis, dict) else None
-            if vkind not in VALID_VISUAL_KINDS:
-                rep.error("S4", rel(root, fmap_path), f"节点 `{fid}` 的 visual.kind=`{vkind}` 非法", f"改为 {sorted(VALID_VISUAL_KINDS)} 之一。")
-            elif vkind == "state-frames":
-                if vis.get("frameStyle") not in VALID_FRAME_STYLES:
-                    rep.error("S4", rel(root, fmap_path), f"节点 `{fid}` 的 frameStyle=`{vis.get('frameStyle')}` 非法", f"改为 {sorted(VALID_FRAME_STYLES)} 之一。")
-                if not isinstance(vis.get("steps"), list) or not vis.get("steps"):
-                    rep.error("S4", rel(root, fmap_path), f"节点 `{fid}` 的 state-frames.steps 为空", "至少提供一个状态帧配置。")
-            elif vkind == "custom":
-                cname = vis.get("name", "")
-                if cname not in custom_keys:
-                    rep.error(
-                        "S4",
-                        rel(root, fmap_path),
-                        f"节点 `{fid}` 引用了未在 CUSTOM_ANIMATION_REGISTRY 注册的动画 `{cname}`",
-                        "在 CustomAnimations.tsx 的 CUSTOM_ANIMATION_REGISTRY 对象中注册该键。",
-                    )
-
-        for edge in fmap.get("edges", []):
-            if edge.get("kind") not in VALID_EDGE_KINDS:
-                rep.error("S4", rel(root, fmap_path), f"边 `{edge.get('id')}` 的 kind=`{edge.get('kind')}` 非法", f"改为 {sorted(VALID_EDGE_KINDS)} 之一。")
-            for end in ("source", "target"):
-                val = edge.get(end, "")
-                if val not in feature_ids:
-                    rep.error(
-                        "S4",
-                        rel(root, fmap_path),
-                        f"边 `{edge.get('id')}` 的 {end}=`{val}` 指向不存在的节点",
-                        "修正边端点 id 或补齐对应功能节点。",
-                    )
-
-    if audit_path.exists():
-        try:
-            audit = json.loads(audit_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            rep.error("S4", rel(root, audit_path), f"harness-audit.json 非法 JSON：{exc}", "修复 JSON 语法。")
-            return
-
-        scopes = audit.get("scopes", [])
-        if not isinstance(scopes, list) or not scopes:
-            rep.error("S4", rel(root, audit_path), "scopes 为空", "至少提供 1 个委托范围示例。")
-            return
-
-        for scope in scopes:
-            sid = scope.get("id", "<unknown>")
-            pct = scope.get("trustPercent")
-            if not is_number(pct) or not (0 <= pct <= 100):
-                rep.error(
-                    "S4",
-                    rel(root, audit_path),
-                    f"scope `{sid}` 的 trustPercent=`{pct}` 非法（必须为 0–100 数值，不得为布尔值）",
-                    "设置为 0 到 100 之间的合法数字。",
-                )
-            layers = scope.get("layers", [])
-            layer_ids = [l.get("id") for l in layers if isinstance(l, dict)]
-            if layer_ids != REQUIRED_PYRAMID_LAYERS:
-                rep.error(
-                    "S4",
-                    rel(root, audit_path),
-                    f"scope `{sid}` 的五层顺序或集合不完整：{layer_ids}",
-                    f"严格按 {REQUIRED_PYRAMID_LAYERS} 提供全部 5 层。",
-                )
-            for layer in layers:
-                lid = layer.get("id", "<unknown>")
-                if layer.get("tier") not in VALID_TIERS:
-                    rep.error("S4", rel(root, audit_path), f"scope `{sid}` 层 `{lid}` 的 tier=`{layer.get('tier')}` 非法", f"改为 {sorted(VALID_TIERS)} 之一。")
-                for field_name in ("shortOk", "shortGap", "shortAction", "action", "evidenceState"):
-                    if not isinstance(layer.get(field_name), str) or not layer.get(field_name).strip():
-                        rep.error("S4", rel(root, audit_path), f"scope `{sid}` 层 `{lid}` 缺少非空字段 `{field_name}`", f"补全 `{field_name}`。")
-                for list_field in ("mechanisms", "blindSpots"):
-                    if not isinstance(layer.get(list_field), list):
-                        rep.error("S4", rel(root, audit_path), f"scope `{sid}` 层 `{lid}` 的 `{list_field}` 必须为数组", f"将 `{list_field}` 改为字符串数组。")
-            next_imp = scope.get("nextImprovement", {})
-            if not isinstance(next_imp, dict) or not isinstance(next_imp.get("triggers"), list):
-                rep.error("S4", rel(root, audit_path), f"scope `{sid}` 的 nextImprovement.triggers 必须为数组", "补全 triggers 字符串数组。")
-            for ded in scope.get("deductions", []):
-                ref_fid = ded.get("featureId")
-                if ref_fid and feature_ids and ref_fid not in feature_ids:
-                    rep.error(
-                        "S4",
-                        rel(root, audit_path),
-                        f"scope `{sid}` 扣分项 `{ded.get('id')}` 关联了不存在的 featureId `{ref_fid}`",
-                        "修正为 feature-map.json 中存在的节点 id。",
-                    )
+            custom_keys = extract_custom_registry_keys(custom_path.read_text(encoding="utf-8"))
+            for feat in fmap.get("features", []):
+                vis = feat.get("visual", {})
+                if isinstance(vis, dict) and vis.get("kind") == "custom":
+                    cname = vis.get("name", "")
+                    if cname not in custom_keys:
+                        rep.error(
+                            "S4",
+                            rel(root, fmap_path),
+                            f"模板示例节点 `{feat.get('id')}` 引用了未在 CUSTOM_ANIMATION_REGISTRY 注册的动画 `{cname}`",
+                            "在 CustomAnimations.tsx 的 CUSTOM_ANIMATION_REGISTRY 对象中注册该键。",
+                        )
+        except json.JSONDecodeError:
+            pass
 
 
 def run_all_checks(root: Path, extra_patterns: list[tuple[re.Pattern[str], str]] | None = None) -> Report:
@@ -529,6 +467,12 @@ def run_self_test(skill_root: Path) -> bool:
         p = tmp / "references" / "source-notes.md"
         p.write_text(p.read_text(encoding="utf-8") + "\nServer at 192.168.1.42:8080\n", encoding="utf-8")
 
+    def mutate_version(tmp: Path) -> None:
+        path = tmp / "assets/feature-map-template/package.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["skillVersion"] = "mismatch"
+        path.write_text(json.dumps(doc), encoding="utf-8")
+
     def mutate_s2_broken_link(tmp: Path) -> None:
         p = tmp / "SKILL.md"
         p.write_text(p.read_text(encoding="utf-8") + "\n[broken](references/does-not-exist.md)\n", encoding="utf-8")
@@ -576,9 +520,42 @@ def run_self_test(skill_root: Path) -> bool:
         data["features"][1]["visual"] = {"kind": "custom", "name": "fake-anim"}
         p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    def mutate_s4_dangling_arch_subview(tmp: Path) -> None:
+        p = tmp / "assets" / "feature-map-template" / "src" / "data" / "architecture.json"
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["views"][0]["nodes"][0]["subViewId"] = "missing-subview"
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def mutate_s4_duplicate_arch_node_id(tmp: Path) -> None:
+        p = tmp / "assets" / "feature-map-template" / "src" / "data" / "architecture.json"
+        data = json.loads(p.read_text(encoding="utf-8"))
+        dup = dict(data["views"][0]["nodes"][0])
+        data["views"][0]["nodes"].append(dup)
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def mutate_s4_improper_decision_promotion(tmp: Path) -> None:
+        p = tmp / "assets" / "feature-map-template" / "src" / "data" / "decisions.json"
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["decisions"][1]["epistemicStatus"] = "confirmed"  # origin is agent-inferred
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def mutate_s4_stale_evidence_unmarked(tmp: Path) -> None:
+        p = tmp / "assets" / "feature-map-template" / "src" / "data" / "design-assets.json"
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["evidence"][0]["snapshot"] = "old-deadbeef"
+        data["evidence"][0]["freshness"] = "current"
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def mutate_s4_static_evidence_promoted_verified(tmp: Path) -> None:
+        p = tmp / "assets" / "feature-map-template" / "src" / "data" / "design-assets.json"
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["claims"][0]["state"] = "verified"
+        p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
     cases: list[tuple[str, str, Callable[[Path], None]]] = [
         ("S1", "Windows single-backslash user path", mutate_s1_windows_path),
         ("S1", "RFC1918 private IP leak", mutate_s1_private_ip),
+        ("S2", "stale workbench skill version", mutate_version),
         ("S2", "broken Markdown relative link", mutate_s2_broken_link),
         ("S2", "root-escaping relative link", mutate_s2_escape_link),
         ("S3", "legacy scoring contradiction", mutate_s3_contradiction),
@@ -588,6 +565,11 @@ def run_self_test(skill_root: Path) -> bool:
         ("S4", "broken deduction featureId", mutate_s4_bad_feature_ref),
         ("S4", "missing pyramid layer", mutate_s4_missing_layer),
         ("S4", "unregistered custom animation (comment bypass)", mutate_s4_unregistered_custom_comment_bypass),
+        ("S4", "dangling architecture subViewId", mutate_s4_dangling_arch_subview),
+        ("S4", "duplicate architecture node id", mutate_s4_duplicate_arch_node_id),
+        ("S4", "improper agent-inferred -> confirmed promotion", mutate_s4_improper_decision_promotion),
+        ("S4", "unmarked stale evidence snapshot mismatch", mutate_s4_stale_evidence_unmarked),
+        ("S4", "static unexecuted evidence promoted to verified claim", mutate_s4_static_evidence_promoted_verified),
     ]
 
     all_passed = True

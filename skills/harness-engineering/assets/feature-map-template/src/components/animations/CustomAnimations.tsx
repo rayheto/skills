@@ -1,90 +1,109 @@
 import React, { useEffect, useState } from 'react';
 
-interface CustomAnimProps {
+export interface CustomAnimProps {
   autoPlay: boolean;
 }
 
 /**
- * 示例自定义微动画：展示“姿态倾斜触发自动点亮 / 放下熄屏”。
- * 在目标项目中，可在此文件新增专属物理/交互动画，并在 CUSTOM_ANIMATION_REGISTRY 中注册。
+ * 通用公开示例自定义动画：演示只读干跑校验与原子落盘切换。
+ * 真实项目请通过 src/extensions/*.tsx 挂载项目专属自定义动画，无需修改本模板源码。
  */
-const TiltWakeDemo: React.FC<CustomAnimProps> = ({ autoPlay }) => {
-  const [triggered, setTriggered] = useState(true);
+const SyncPipelineGuard: React.FC<CustomAnimProps> = ({ autoPlay }) => {
+  const [safeMode, setSafeMode] = useState(true);
   const [manual, setManual] = useState(false);
 
   useEffect(() => {
     if (!autoPlay || manual) return;
-    const timer = window.setInterval(() => setTriggered((v) => !v), 2600);
+    const timer = window.setInterval(() => setSafeMode((v) => !v), 2800);
     return () => window.clearInterval(timer);
   }, [autoPlay, manual]);
 
-  const setPose = (next: boolean) => {
+  const pick = (next: boolean) => {
     setManual(true);
-    setTriggered(next);
+    setSafeMode(next);
   };
 
   return (
     <div>
       <svg viewBox="0 0 288 114" width="100%" height="110" style={{ display: 'block' }}>
-        <path d="M 74 88 A 54 54 0 0 1 128 34" fill="none" stroke="#334155" strokeDasharray="3 3" strokeWidth="1.5" />
-        <text x="16" y="26" fill={triggered ? '#c4b5fd' : '#64748b'} fontSize="10.5" fontWeight="700">
-          {triggered ? '45° 触发姿态' : '0° 闲置姿态'}
+        <rect x="10" y="28" width="68" height="44" rx="8" fill="#0f172a" stroke="#64748b" />
+        <text x="44" y="47" textAnchor="middle" fill="#e2e8f0" fontSize="8.8" fontWeight="700">
+          源配置
         </text>
-        <text x="16" y="42" fill="#94a3b8" fontSize="9">
-          {triggered ? '自动调用亮屏' : '自动调用熄屏'}
+        <text x="44" y="61" textAnchor="middle" fill="#94a3b8" fontSize="7.8">
+          SHA-256
         </text>
 
-        <g
-          style={{
-            transform: triggered ? 'rotate(-34deg)' : 'rotate(12deg)',
-            transformOrigin: '88px 88px',
-            transition: 'transform 0.65s cubic-bezier(0.22, 1, 0.36, 1)',
-          }}
-        >
-          <rect x="74" y="78" width="126" height="20" rx="10" fill="#334155" stroke="#475569" strokeWidth="1.4" />
-          <rect
-            x="128"
-            y="66"
-            width="36"
-            height="14"
-            rx="4"
-            fill="#1e293b"
-            stroke={triggered ? '#a78bfa' : '#64748b'}
-            strokeWidth="1.8"
-          />
-          <rect
-            x="132"
-            y="69"
-            width="28"
-            height="6"
-            rx="2"
-            fill={triggered ? '#38bdf8' : '#020617'}
-            style={{ transition: 'fill 0.35s ease' }}
-          />
-        </g>
+        <path d="M 78 50 L 102 50" stroke="#64748b" strokeWidth="1.6" />
 
-        <rect x="208" y="18" width="68" height="42" rx="8" fill="#1e293b" stroke="#475569" />
-        <text x="242" y="33" textAnchor="middle" fill="#c4b5fd" fontSize="9.5" fontWeight="700">
-          传感器信号
-        </text>
-        <path
-          d={triggered ? 'M 216 49 L 226 49 L 234 39 L 242 53 L 250 41 L 268 41' : 'M 216 47 L 268 47'}
-          fill="none"
-          stroke={triggered ? '#38bdf8' : '#64748b'}
-          strokeWidth="2"
-          strokeLinecap="round"
+        <rect
+          x="104"
+          y="22"
+          width="84"
+          height="56"
+          rx="9"
+          fill="#0f172a"
+          stroke={safeMode ? '#38bdf8' : '#ef4444'}
+          strokeWidth="1.8"
         />
-        <text x="242" y="84" textAnchor="middle" fill={triggered ? '#4ade80' : '#94a3b8'} fontSize="10" fontWeight="600">
-          {triggered ? '已自动亮屏' : '已自动熄屏'}
+        <text x="146" y="42" textAnchor="middle" fill="#e2e8f0" fontSize="9" fontWeight="700">
+          Schema 门禁
+        </text>
+        <text
+          x="146"
+          y="60"
+          textAnchor="middle"
+          fill={safeMode ? '#7dd3fc' : '#fca5a5'}
+          fontSize="8.2"
+          fontWeight="700"
+        >
+          {safeMode ? '校验通过 ✓' : '字段冲突 ✗'}
+        </text>
+
+        <path d="M 188 50 L 210 50" stroke={safeMode ? '#34d399' : '#ef4444'} strokeWidth="1.6" />
+
+        <rect
+          x="212"
+          y="28"
+          width="66"
+          height="44"
+          rx="8"
+          fill={safeMode ? '#064e3b' : '#450a0a'}
+          stroke={safeMode ? '#34d399' : '#ef4444'}
+        />
+        <text
+          x="245"
+          y="47"
+          textAnchor="middle"
+          fill={safeMode ? '#a7f3d0' : '#fecaca'}
+          fontSize="8.6"
+          fontWeight="700"
+        >
+          {safeMode ? '原子替换' : '阻断写入'}
+        </text>
+        <text
+          x="245"
+          y="61"
+          textAnchor="middle"
+          fill={safeMode ? '#d1fae5' : '#fca5a5'}
+          fontSize="7.6"
+        >
+          {safeMode ? '保留快照' : '旧版不变'}
+        </text>
+
+        <text x="144" y="100" textAnchor="middle" fill={safeMode ? '#7dd3fc' : '#fca5a5'} fontSize="8.3">
+          {safeMode
+            ? '示意：先校验后写临时文件，最后原子 rename'
+            : '示意：非法配置在写入前被拒绝，目标目录保持原状'}
         </text>
       </svg>
 
       <div className="stage-controls nodrag nopan">
-        <button type="button" className={`stage-btn purple ${triggered ? 'active' : ''}`} onClick={() => setPose(true)}>
-          模拟触发态
+        <button type="button" className={`stage-btn ${safeMode ? 'active' : ''}`} onClick={() => pick(true)}>
+          合法配置
         </button>
-        <button type="button" className={`stage-btn purple ${!triggered ? 'active' : ''}`} onClick={() => setPose(false)}>
-          模拟复位态
+        <button type="button" className={`stage-btn ${!safeMode ? 'active' : ''}`} onClick={() => pick(false)}>
+          模拟冲突拦截
         </button>
         {manual && (
           <button type="button" className="stage-btn" onClick={() => setManual(false)}>
@@ -92,11 +111,10 @@ const TiltWakeDemo: React.FC<CustomAnimProps> = ({ autoPlay }) => {
           </button>
         )}
       </div>
-      <div className="stage-caption">自定义动画扩展槽示例：可在 CustomAnimations.tsx 替换为项目专属动效</div>
     </div>
   );
 };
 
 export const CUSTOM_ANIMATION_REGISTRY: Record<string, React.FC<CustomAnimProps>> = {
-  'tilt-wake-demo': TiltWakeDemo,
+  'sync-pipeline-guard': SyncPipelineGuard,
 };

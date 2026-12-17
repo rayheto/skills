@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harness-engineering.local/schemas/decisions.schema.json",
+  "title": "DecisionsDocument",
+  "type": "object",
+  "required": ["schemaVersion", "source", "decisions"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 2 },
+    "source": {
+      "type": "object",
+      "required": ["revision"],
+      "properties": {
+        "revision": { "type": "string", "minLength": 1 },
+        "updatedAt": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "scope", "epistemicStatus", "origin", "choice", "basis", "tradeoffs", "revisitWhen", "pendingConfirmations", "sourceRefs", "snapshot", "featureIds"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "scope": { "type": "string", "minLength": 1 },
+          "epistemicStatus": { "type": "string", "enum": ["extracted_fact", "inferred", "confirmed", "unknown"] },
+          "origin": { "type": "string", "enum": ["source-code", "recorded-doc", "human-confirmed", "agent-inferred", "unknown"] },
+          "choice": { "type": "string", "minLength": 1 },
+          "basis": { "type": "string", "minLength": 1 },
+          "tradeoffs": { "type": "array", "items": { "type": "string" } },
+          "revisitWhen": { "type": "array", "items": { "type": "string" } },
+          "pendingConfirmations": { "type": "array", "items": { "type": "string" } },
+          "sourceRefs": { "type": "array", "items": { "type": "string" } },
+          "snapshot": { "type": "string", "minLength": 1 },
+          "freshness": { "type": "string", "enum": ["current", "stale", "unknown"] },
+          "featureIds": { "type": "array", "items": { "type": "string" } },
+          "archRefs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["viewId"],
+              "properties": {
+                "viewId": { "type": "string", "minLength": 1 },
+                "nodeId": { "type": "string" },
+                "label": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

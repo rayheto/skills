@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 2,
+  "source": {
+    "revision": "example-0001",
+    "scope": "Config Sync CLI 最小公开示例架构（4 功能覆盖）",
+    "verification": "示例数据；用于演示独立大画布、子图钻取、时序视图与双向跳转",
+    "extractedAt": "2026-01-01"
+  },
+  "views": [
+    {
+      "id": "system-overview",
+      "title": "系统全景架构",
+      "layer": "system",
+      "layerLabel": "系统全景",
+      "kind": "graph",
+      "summary": "展示主备拉取、Schema 预检、原子落盘与快照回滚的端到端边界。点击「原子落盘执行器」可钻取子图。",
+      "featureIds": ["source-fetcher", "schema-gate", "atomic-sync", "rollback-ring"],
+      "sourceRefs": ["src/fetcher.py:1-60", "src/validator.py:18-64", "src/sync.py:22-78", "src/rollback.py:1-50"],
+      "epistemicStatus": "extracted_fact",
+      "evidenceState": "示例静态结构",
+      "notes": {
+        "fact": "数据从只读拉取进入 Schema 门禁，通过后才进入原子落盘并写入快照环。",
+        "boundaries": "所有写入均被收口在原子落盘与快照环模块，校验阶段保持只读。",
+        "unknowns": "跨挂载点落盘与真实断电恢复尚未在目标环境验证。"
+      },
+      "groups": [
+        { "id": "g-read", "label": "只读输入与门禁区", "x": 20, "y": 20, "width": 580, "height": 200, "tone": "blue" },
+        { "id": "g-write", "label": "受控写入与恢复区", "x": 630, "y": 20, "width": 560, "height": 200, "tone": "amber" }
+      ],
+      "nodes": [
+        {
+          "id": "n-fetch",
+          "label": "主备配置拉取器",
+          "subtitle": "src/fetcher.py",
+          "role": "adapter",
+          "x": 46,
+          "y": 68,
+          "specs": ["主源 / 离线镜像", "输出只读字节流 + SHA-256"],
+          "responsibility": "按优先级读取远端只读源或本地离线镜像，显式附带来源标签。",
+          "sourceRefs": [{ "path": "src/fetcher.py:1-60", "role": "主备切换与来源标记" }],
+          "epistemicStatus": "extracted_fact",
+          "evidenceState": "示例静态提取",
+          "featureIds": ["source-fetcher"],
+          "decisionIds": ["dec-fail-closed"]
+        },
+        {
+          "id": "n-gate",
+          "label": "Schema 与引用门禁",
+          "subtitle": "src/validator.py",
+          "role": "gate",
+          "x": 336,
+          "y": 68,
+          "specs": ["strict JSON", "拒绝重复键与悬空引用"],
+          "responsibility": "执行必填字段、枚举、唯一 ID 与跨文件引用校验，不通过直接阻断。",
+          "sourceRefs": [{ "path": "src/validator.py:18-64", "role": "核心校验逻辑" }],
+          "epistemicStatus": "confirmed",
+          "evidenceState": "示例单测覆盖",
+          "featureIds": ["schema-gate"],
+          "decisionIds": ["dec-fail-closed"]
+        },
+        {
+          "id": "n-sync",
+          "label": "原子落盘执行器",
+          "subtitle": "src/sync.py（可钻取子图）",
+          "role": "processor",
+          "x": 656,
+          "y": 68,
+          "specs": ["temp → fsync → rename", "失败清理临时文件"],
+          "responsibility": "在目标目录同级写入临时文件并原子替换目标路径，避免半截写入。",
+          "sourceRefs": [{ "path": "src/sync.py:22-78", "role": "原子替换实现" }],
+          "epistemicStatus": "inferred",
+          "evidenceState": "跨盘行为为推断",
+          "featureIds": ["atomic-sync"],
+          "decisionIds": ["dec-atomic-rename"],
+          "subViewId": "sub-atomic-sync"
+        },
+        {
+          "id": "n-ring",
+          "label": "有界快照回滚环",
+          "subtitle": "src/rollback.py",
+          "role": "storage",
+          "x": 932,
+          "y": 68,
+          "specs": ["capacity = 6", "损坏槽位跳过扫描"],
+          "responsibility": "固定容量循环保存已校验快照，提供哈希校验后的回滚入口。",
+          "sourceRefs": [{ "path": "src/rollback.py:1-50", "role": "环形快照索引" }],
+          "epistemicStatus": "unknown",
+          "evidenceState": "损坏恢复待演练",
+          "featureIds": ["rollback-ring"],
+          "decisionIds": ["dec-ring-capacity"]
+        }
+      ],
+      "edges": [
+        { "id": "ae-1", "source": "n-fetch", "target": "n-gate", "label": "只读配置", "tensorOrPayload": "bytes + sha", "kind": "data" },
+        { "id": "ae-2", "source": "n-gate", "target": "n-sync", "label": "校验令牌", "tensorOrPayload": "validated", "kind": "guard" },
+        { "id": "ae-3", "source": "n-sync", "target": "n-ring", "label": "归档快照", "tensorOrPayload": "slot + sha", "kind": "state" },
+        { "id": "ae-4", "source": "n-ring", "target": "n-sync", "label": "回滚恢复", "kind": "conditional" }
+      ]
+    },
+    {
+      "id": "sub-atomic-sync",
+      "title": "原子落盘内部子图",
+      "layer": "subview",
+      "layerLabel": "子图钻取",
+      "kind": "graph",
+      "parentViewId": "system-overview",
+      "parentNodeId": "n-sync",
+      "summary": "展开「原子落盘执行器」内部三步写入与失败清理分支。",
+      "featureIds": ["atomic-sync"],
+      "sourceRefs": ["src/sync.py:22-78"],
+      "epistemicStatus": "extracted_fact",
+      "evidenceState": "示例静态结构",
+      "nodes": [
+        {
+          "id": "s-tmp",
+          "label": "创建同级临时文件",
+          "role": "processor",
+          "x": 40,
+          "y": 80,
+          "specs": ["target.parent/.tmp.*"],
+          "responsibility": "在目标同级目录创建临时文件并写入完整内容。",
+          "sourceRefs": [{ "path": "src/sync.py:28-44" }],
+          "epistemicStatus": "extracted_fact",
+          "evidenceState": "示例静态提取",
+          "featureIds": ["atomic-sync"],
+          "decisionIds": ["dec-atomic-rename"]
+        },
+        {
+          "id": "s-fsync",
+          "label": "刷新磁盘与摘要复核",
+          "role": "gate",
+          "x": 340,
+          "y": 80,
+          "specs": ["fsync()", "verify sha256"],
+          "responsibility": "确保内容落盘且摘要与预检阶段一致。",
+          "sourceRefs": [{ "path": "src/sync.py:45-58" }],
+          "epistemicStatus": "extracted_fact",
+          "evidenceState": "示例静态提取",
+          "featureIds": ["atomic-sync"]
+        },
+        {
+          "id": "s-rename",
+          "label": "原子替换目标路径",
+          "role": "output",
+          "x": 640,
+          "y": 80,
+          "specs": ["os.replace(tmp, target)"],
+          "responsibility": "一次性切换目标路径指向新文件。",
+          "sourceRefs": [{ "path": "src/sync.py:60-72" }],
+          "epistemicStatus": "inferred",
+          "evidenceState": "依赖同分区前提",
+          "featureIds": ["atomic-sync"],
+          "decisionIds": ["dec-atomic-rename"]
+        }
+      ],
+      "edges": [
+        { "id": "se-1", "source": "s-tmp", "target": "s-fsync", "label": "写入完成", "kind": "data" },
+        { "id": "se-2", "source": "s-fsync", "target": "s-rename", "label": "摘要一致", "kind": "guard" }
+      ]
+    },
+    {
+      "id": "sync-lifecycle-seq",
+      "title": "同步与回滚生命周期时序",
+      "layer": "sequence",
+      "layerLabel": "生命周期时序",
+      "kind": "sequence",
+      "summary": "展示一次 apply 到快照归档、异常拦截及 rollback 恢复的调用顺序与状态流转。",
+      "featureIds": ["source-fetcher", "schema-gate", "atomic-sync", "rollback-ring"],
+      "sourceRefs": ["src/fetcher.py:1-60", "src/validator.py:18-64", "src/sync.py:22-78", "src/rollback.py:1-50"],
+      "epistemicStatus": "extracted_fact",
+      "evidenceState": "示例静态提取",
+      "participants": [
+        {
+          "id": "p-cli",
+          "label": "CLI 调用者",
+          "role": "caller",
+          "sourceRefs": [{ "path": "src/cli.py:1-30" }],
+          "featureIds": ["schema-gate"],
+          "epistemicStatus": "extracted_fact",
+          "evidenceState": "示例静态提取"
+        },
+        {
+          "id": "p-gate",
+          "label": "Schema 门禁",
+          "role": "gate",
+          "sourceRefs": [{ "path": "src/validator.py:18-64" }],
+          "featureIds": ["schema-gate"],
+          "epistemicStatus": "confirmed",
+          "evidenceState": "示例单测覆盖"
+        },
+        {
+          "id": "p-sync",
+          "label": "原子落盘",
+          "role": "processor",
+          "sourceRefs": [{ "path": "src/sync.py:22-78" }],
+          "featureIds": ["atomic-sync"],
+          "epistemicStatus": "inferred",
+          "evidenceState": "依赖同分区前提"
+        },
+        {
+          "id": "p-ring",
+          "label": "快照回滚环",
+          "role": "storage",
+          "specs": ["最多保留 6 槽"],
+          "sourceRefs": [{ "path": "src/rollback.py:1-50" }],
+          "featureIds": ["rollback-ring"],
+          "epistemicStatus": "unknown",
+          "evidenceState": "损坏恢复待演练"
+        }
+      ],
+      "steps": [
+        {
+          "id": "st-1",
+          "order": 1,
+          "from": "p-cli",
+          "to": "p-gate",
+          "label": "提交只读配置进行预检",
+          "payload": "config + sha256",
+          "detail": "拒绝重复键、缺字段和路径越界；不修改任何目标文件。",
+          "kind": "guard",
+          "sourceRefs": [{ "path": "src/validator.py:18-64" }],
+          "epistemicStatus": "confirmed",
+          "evidenceState": "示例单测覆盖",
+          "featureIds": ["schema-gate"],
+          "decisionIds": ["dec-fail-closed"]
+        },
+        {
+          "id": "st-2",
+          "order": 2,
+          "from": "p-gate",
+          "to": "p-sync",
+          "label": "签发已校验对象进入写入",
+          "payload": "validated payload",
+          "detail": "创建同级临时文件并 fsync，完成后执行 os.replace。",
+          "kind": "call",
+          "sourceRefs": [{ "path": "src/sync.py:22-78" }],
+          "epistemicStatus": "inferred",
+          "evidenceState": "跨盘原子性待确认",
+          "featureIds": ["atomic-sync"],
+          "decisionIds": ["dec-atomic-rename"]
+        },
+        {
+          "id": "st-3",
+          "order": 3,
+          "from": "p-sync",
+          "to": "p-ring",
+          "label": "写入新快照槽位",
+          "payload": "slot[i % 6]",
+          "detail": "记录新快照摘要，满槽时循环覆盖最旧槽位。",
+          "kind": "state",
+          "sourceRefs": [{ "path": "src/rollback.py:12-36" }],
+          "epistemicStatus": "extracted_fact",
+          "evidenceState": "示例静态提取",
+          "featureIds": ["rollback-ring"],
+          "decisionIds": ["dec-ring-capacity"]
+        },
+        {
+          "id": "st-4",
+          "order": 4,
+          "from": "p-ring",
+          "to": "p-cli",
+          "label": "回滚扫描并跳过损坏槽位",
+          "payload": "verified snapshot",
+          "detail": "执行 rollback 时逆序核验快照摘要，损坏项跳过并向调用者报错。",
+          "kind": "flush",
+          "sourceRefs": [{ "path": "src/rollback.py:37-50" }],
+          "epistemicStatus": "unknown",
+          "evidenceState": "损坏恢复待演练",
+          "featureIds": ["rollback-ring"]
+        }
+      ],
+      "stateBudgetNotes": [
+        "快照环容量上限为 6 个槽位，磁盘占用与单次配置体积线性相关；此为结构推算，不等同于生产峰值磁盘实测。"
+      ]
+    }
+  ]
+}

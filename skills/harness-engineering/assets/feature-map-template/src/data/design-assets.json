@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "source": {
+    "revision": "example-0001",
+    "scope": "Config Sync CLI 最小公开示例行为证据",
+    "verification": "示例数据；区分静态源码与未执行项"
+  },
+  "claims": [
+    {
+      "id": "c.sync.atomic",
+      "featureId": "atomic-sync",
+      "statement": "校验失败或写入中断时，目标路径保持旧配置字节不变。",
+      "requiredPoint": "target-fs",
+      "assumptionIds": ["a.same-fs"],
+      "state": "unknown",
+      "reason": "仅含示例静态记录与本地单测口径，目标生产文件系统未实测。"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "a.same-fs",
+      "text": "临时文件与目标路径位于同一文件系统，满足原子 rename 前提。",
+      "basisRefs": ["src/sync.py:28-72"],
+      "revision": 1,
+      "state": "provisional"
+    }
+  ],
+  "traces": [
+    {
+      "id": "t.sync.expected",
+      "claimId": "c.sync.atomic",
+      "kind": "illustrative",
+      "sourceRef": "src/sync.py:22-78",
+      "events": [
+        { "id": "ev-1", "label": "Schema 预检通过", "sourceRef": "src/validator.py:18" },
+        { "id": "ev-2", "label": "写入同级临时文件并 fsync", "sourceRef": "src/sync.py:28" },
+        { "id": "ev-3", "label": "原子替换目标路径", "sourceRef": "src/sync.py:60" }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev.sync.code",
+      "claimId": "c.sync.atomic",
+      "point": "implementation",
+      "basisIds": ["src/sync.py:22-78"],
+      "assumptionIds": ["a.same-fs"],
+      "snapshot": "example-0001",
+      "environment": "静态源代码",
+      "result": "写入与清理分支存在；未在目标生产环境执行",
+      "artifactRef": "src/sync.py:22-78",
+      "freshness": "current"
+    }
+  ],
+  "recovery": [
+    {
+      "claimId": "c.sync.atomic",
+      "trigger": "落盘后配置异常需恢复上一快照",
+      "procedureRef": "src/rollback.py:37-50",
+      "checkRef": "tests/test_rollback.py",
+      "verifiedAt": null
+    }
+  ]
+}

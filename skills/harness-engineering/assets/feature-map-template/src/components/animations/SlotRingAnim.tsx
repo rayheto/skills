@@ -30,21 +30,21 @@ export const SlotRingAnim: React.FC<Props> = ({
     if (!autoPlay || corruptSlot !== null) return;
     const timer = window.setInterval(() => {
       setRing((prev) =>
-        prev.filled >= safeCap ? { filled: safeCap, overwrote: true } : { filled: prev.filled + 1, overwrote: false },
+        prev.overwrote ? {filled: Math.min(initialFilled,safeCap), overwrote:false} : prev.filled >= safeCap ? { filled: safeCap, overwrote: true } : { filled: prev.filled + 1, overwrote: false },
       );
     }, intervalMs);
     return () => window.clearInterval(timer);
   }, [autoPlay, corruptSlot, safeCap, intervalMs]);
 
   useEffect(() => {
-    if (scanStep === null) return;
+    if (!autoPlay || scanStep === null) return;
     if (scanStep >= safeCap) {
       const done = window.setTimeout(() => setScanStep(null), 900);
       return () => window.clearTimeout(done);
     }
     const next = window.setTimeout(() => setScanStep((s) => (s === null ? null : s + 1)), 240);
     return () => window.clearTimeout(next);
-  }, [scanStep, safeCap]);
+  }, [autoPlay, scanStep, safeCap]);
 
   const slotWidth = Math.floor(244 / safeCap) - 4;
   const startX = Math.round((288 - safeCap * (slotWidth + 4) + 4) / 2);

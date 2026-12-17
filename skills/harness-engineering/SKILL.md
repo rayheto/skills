@@ -1,11 +1,13 @@
 ---
 name: harness-engineering
-description: "通过项目证据与用户持续对话，设计新项目的 agent harness、审查已有 harness 的可信边界，并从失败与重复审查中推动改进。适用于 harness 初始化规划、可信度评估及工程反馈闭环设计；这是方法论 skill，不负责自动搭建工具链、修改代码或执行验证。"
+metadata:
+  version: "2.1.0"
+description: "通过项目证据与用户持续对话，设计新项目的 agent harness、审查已有 harness 的可信边界、构建数据驱动的 Feature Map 架构与决策工作台，并从失败与重复审查中推动改进。适用于 harness 初始化规划、可信度评估、架构与设计决策核对及工程反馈闭环设计；默认只读分析，未经授权不修改正式项目代码或执行项目负载。"
 ---
 
 # Harness 工程共建
 
-帮助用户回答：**在这个项目里，哪些任务可以交给 agent，在什么约束下，凭什么相信结果，以及发现不足后如何改善？**
+帮助用户回答：**在这个项目里，哪些任务可以交给 agent，在什么约束下，凭什么相信结果，系统架构与设计决策依据何在，以及发现不足后如何改善？**
 
 这里的 harness 是围绕 agent 工作的项目环境：可学习的代码结构、任务与领域上下文、可用操作入口、约束与反馈、验证证据和人的判断。具体边界由项目定义，不默认等同于某个框架、测试套件或 AGENTS.md。
 
@@ -129,24 +131,26 @@ description: "通过项目证据与用户持续对话，设计新项目的 agent
 
 > **双向人话约定**：输出评估、盲区和改进建议时，优先使用业务／产品能直接听懂的说法；遇到无法回避的架构或底层术语，顺手附上一张精简的「人话 ↔ 技术词／代码入口」对照，不把术语墙当作沟通前提。
 
-## 人机共享词汇表与可视化 Feature Map
+## 人机共享词汇表与数据驱动架构工作台
 
-`prose` 层最有价值的用途不是堆砌冗长的“禁止事项”，而是建立**人机双向共享词汇表（Feature Map）**：既让 AI 顺着人的口头说法准确找到代码与验收入口（人 → AI），也约束 AI 汇报风险与进展时回译成业务人话（AI → 人）。
+`prose` 层最有价值的用途不是堆砌冗长的“禁止事项”，而是建立**人机双向共享词汇表（Feature Map）与有据可查的架构／决策视图**：既让 AI 顺着人的口头说法准确找到代码、架构边界与验收入口（人 → AI），也约束 AI 汇报风险与进展时回译成业务人话并标明证据状态（AI → 人）。
 
-当项目需要沉淀或升级 Feature Map 时，遵循四条跨项目原则（细节见 [五层分析](references/layer-guide.md) 与 [对话与工作记录](references/working-dialogue.md)）：
+遵循四条跨项目原则（细节见 [五层分析](references/layer-guide.md)、[架构工作台指南](references/architecture-workbench.md) 与 [对话与工作记录](references/working-dialogue.md)）：
 
-1. **事实源与渲染分离**：底层维护一份极简纯文本结构化数据（如 JSON/YAML），记录每个功能的人话名称、口头别名、行为契约（触发 → 现象 → 兜底）、代码入口、验证方式与上下游关系，让 AI 与版本控制可直接读写；网页画布只是渲染层，避免沦为画完即过时的死图。
-2. **按业务功能建节点，不单拆“UI 节点”**：对于有交互或屏幕的项目，应将真实渲染画面（如模拟器输出）或直白交互微动画**直接嵌入对应功能节点**，让界面成为该功能的直观表现；纯后台机制则用状态／数据流示意图表达。
-3. **显式表达功能演化关系**：在节点地图中区分“常规数据／依赖流”与“功能演化分支（已有功能 → 派生／规划新功能）”，让团队能围绕既有能力直观讨论下一阶段演化。
-4. **按需选型，避免重复造轮子**：早期或纯脚本／库项目用精简结构化对照表即可；当交互复杂或跨角色对齐成本高时，再选用成熟开源节点画布库（如支持自定义 HTML/SVG 动画节点的 React Flow、AntV X6 等）打包成离线静态网页。
+1. **事实源与渲染分离**：底层由结构化 JSON（`feature-map.json`、`harness-audit.json`、`architecture.json`、`decisions.json`、`design-assets.json`）驱动，网页工作台只是离线渲染层，项目私有数据与可选动画作为外部资产挂载，不污染通用模板。
+2. **功能地图 + 独立架构大画布 + 决策与可信度联动**：功能侧栏仅保留行为示意、契约与架构预览直达；复杂组件图、张量/数据流、时序图与部署边界放在独立可缩放钻取的 `架构设计` 大画布；权衡与未决项收口在 `设计决策` 页。
+3. **显式认识论边界**：严格区分 `提取事实` / `推断` / `已确认` / `未知`，禁止将静态源码存在、模型推断或示意动画静默提升为运行通过或人工已确认。
+4. **按需选型与向后兼容**：早期小项目可只用精简对照表或仅提供 `feature-map.json` + `harness-audit.json`；缺失可选数据文件或未注册自定义动画时必须安全降级。
 
-### 可分发前端模板（按需复用）
+### 可分发通用工作台模板与工具链
 
-本 skill 在 [assets/feature-map-template/](assets/feature-map-template/README.md) 随附了一套按标准 React 19 + TypeScript + Vite + React Flow 规格组织的**双视图 Harness 工作台项目模板**（`功能地图 Feature Map` + `Harness 审核结果`）：
+生成或迁移时先检查安装版本、模板版本与目标项目源码版本。查看工作台顶部「版本」和构建目录的 build-manifest.json。旧版迁移保留项目数据与自定义动画，独立构建验收后再替换。无法核对上游版本时仅报告本次使用的版本。
 
-- **功能地图视图**：内置 `state-frames`（多态界面／截图切换，支持 `browser`/`phone`/`watch`/`plain` 外框）、`flow-switch`（主备／分支流转）、`slot-ring`（队列／缓存槽位）三种 JSON 驱动可视化模式及 `custom` 自定义动画扩展槽。
-- **审核结果视图**：基于 `src/data/harness-audit.json` 渲染极简极客风交互倒金字塔、委托范围信任度百分比、折叠证据详情、一键复制规范 Markdown 报告，并支持从扣分项直接跳转至功能地图对应节点。
-- 默认仍遵守本 skill 的只读分析边界，不自动复制或安装依赖；当用户明确要求为项目落地可视化工作台时，可直接将该模板复制到目标项目工具目录，替换 `src/data/feature-map.json` 与 `src/data/harness-audit.json` 并执行 `npm install && npm run build` 产出单文件离线 HTML。
+本 skill 在 [assets/feature-map-template/](assets/feature-map-template/README.md) 随附项目无关的**四页精密画布工作台模板**（`功能地图` / `架构设计` / `可信度` / `设计决策`），并在 [assets/schemas/](assets/schemas/architecture.schema.json) 与 `scripts/` 提供 JSON Schema、数据校验与离线构建脚本：
+
+- **数据校验**：`python3 scripts/validate_workbench_data.py <assets>/data --require-full-feature-arch-coverage`，自动拦截重复 ID、悬空引用、过期证据未标记及不当提升。
+- **零改源码构建**：`python3 scripts/build_workbench.py --skill-root <skill> --assets <project-assets> --out <out>`，在不修改通用前端源码的前提下注入外部项目数据与可选 `extensions/*.tsx`，产出离线单文件 HTML 与模板 SHA-256 摘要。
+- 默认仍遵守只读分析边界；仅在用户明确要求构建可视化工作台时运行上述脚本。完整提取与维护步骤见 [架构工作台指南](references/architecture-workbench.md)。
 
 ## 从当前项目进入
 
@@ -156,6 +160,7 @@ description: "通过项目证据与用户持续对话，设计新项目的 agent
 | --- | --- | --- |
 | 新项目或缺少 harness | 一个代表性任务的最小 harness 设计与验证计划 | [五层分析](references/layer-guide.md)、[对话与工作记录](references/working-dialogue.md) |
 | 已有 harness，想知道能否信任 | 限定范围的证据链、盲区和可信边界 | [可信度审查](references/trust-review.md) |
+| 需要提取/维护架构与 Feature Map 工作台 | 核实后的结构化数据、校验报告与离线单文件工作台 | [架构工作台指南](references/architecture-workbench.md) |
 | agent 重复犯错、审查返工、约束失效 | 一次失败的因果假设及最小改进实验 | [五层分析](references/layer-guide.md)、[对话与工作记录](references/working-dialogue.md) |
 
 只读取当前问题需要的参考文件。需要核对演讲观点时，读[来源与方法边界](references/source-notes.md)。
@@ -175,8 +180,6 @@ description: "通过项目证据与用户持续对话，设计新项目的 agent
 选择一个典型任务；若它不能代表高风险变化，另指出风险差异，不把它推广到全部任务。
 
 写清用户期望和关键不变量，找出 agent 可能误解或做错的地方。用五层视角检查：什么能在结构上避免，什么能自动发现，什么必须观察运行结果，什么需要解释，什么应保留人的判断。每个建议都要说明针对的失败、项目依据、最低成本候选、效果如何验证、剩余盲区。
-
-工具和目录结构只作为候选。对尚未稳定的产品意图，先通过实例、状态变化或验收条件与用户对齐，避免把未确认的偏好写成 lint 规则。
 
 ### 按证据给出判断
 

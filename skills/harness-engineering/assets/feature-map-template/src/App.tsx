@@ -1,317 +1,551 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  MarkerType,
-  MiniMap,
-  ReactFlow,
-  ReactFlowProvider,
-  useEdgesState,
-  useNodesState,
-  useReactFlow,
-  type Edge,
-} from '@xyflow/react';
-import { BookOpen, Compass, LayoutGrid, Pause, Play, Search, ShieldCheck } from 'lucide-react';
-import rawMap from './data/feature-map.json';
-import rawAudit from './data/harness-audit.json';
-import type { FeatureMapDocument, FeatureStatus, HarnessAuditDocument } from './types/feature-map';
-import { FeatureNodeCard, type FeatureFlowNode } from './components/FeatureNode';
-import { FeatureDetailDrawer, GlossaryDrawer } from './components/DetailDrawer';
+  architectureData,
+  decisionsData,
+  designAssetsData,
+  featureMapData,
+  harnessAuditData,
+} from './utils/dataLoader';
+import { computeInitialPositions } from './utils/layout';
+import {
+  clampDrawerWidth,
+  DEFAULT_DRAWER_WIDTH,
+  getDrawerWidthBounds,
+  getReadingDrawerWidth,
+  loadSavedDrawerWidth,
+  saveDrawerWidth,
+} from './utils/storage';
+import { PrecisionCanvas, type PrecisionCanvasHandle } from './components/PrecisionCanvas';
+import type { CanvasNodeItem } from './components/FeatureNode';
+import { DetailDrawer } from './components/DetailDrawer';
+import { STATUS_LABELS } from './components/Contract';
 import { AuditDashboard } from './components/AuditDashboard';
-import { autoLayout } from './utils/layout';
+import { ArchitectureWorkbench } from './components/ArchitectureWorkbench';
+import { DecisionsWorkbench } from './components/DecisionsWorkbench';
 
-const mapDoc = rawMap as FeatureMapDocument;
-const auditDoc = rawAudit as HarnessAuditDocument;
+import { version, skillVersion } from '../package.json';
 
-const nodeTypes = {
-  feature: FeatureNodeCard,
-};
+declare const __GENERATED_AT__: string;
 
-function buildInitialEdges(): Edge[] {
-  return mapDoc.edges.map((e) => {
-    const isEvolve = e.kind === 'evolve';
-    return {
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      label: e.label,
-      animated: isEvolve,
-      type: 'smoothstep',
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-        color: isEvolve ? '#7c3aed' : '#64748b',
-        width: 18,
-        height: 18,
-      },
-      style: {
-        stroke: isEvolve ? '#7c3aed' : '#64748b',
-        strokeWidth: isEvolve ? 2.4 : 1.8,
-        strokeDasharray: isEvolve ? '6 4' : undefined,
-      },
-      labelStyle: {
-        fill: isEvolve ? '#6b21a8' : '#334155',
-        fontWeight: 600,
-        fontSize: 11,
-      },
-      labelBgStyle: {
-        fill: isEvolve ? '#f5f3ff' : '#ffffff',
-        fillOpacity: 0.94,
-        stroke: isEvolve ? '#ddd6fe' : '#e2e8f0',
-      },
-      labelBgPadding: [6, 4],
-      labelBgBorderRadius: 6,
-    };
-  });
-}
+type TopPage = 'map' | 'architecture' | 'audit' | 'decisions';
 
-function FeatureMapCanvas() {
-  const { fitView, setCenter } = useReactFlow();
-  const [activeTab, setActiveTab] = useState<'map' | 'audit'>('map');
-  const [statusFilter, setStatusFilter] = useState<'all' | FeatureStatus>('all');
+const NAV_ITEMS: Array<{ id: TopPage; label: string }> = [
+  { id: 'map', label: '功能地图' },
+  { id: 'architecture', label: '架构设计' },
+  { id: 'audit', label: '可信度' },
+  { id: 'decisions', label: '设计决策' },
+];
+
+export default function App() {
+  const versionDialog = useRef<HTMLDialogElement>(null);
+  const map = featureMapData;
+  const audit = harnessAuditData;
+  const architecture = architectureData;
+  const decisions = decisionsData;
+  const designAssets = designAssetsData;
+
+  const initialPositions = useMemo(() => computeInitialPositions(map.features), [map.features]);
+  const [page, setPage] = useState<TopPage>('map');
+  const [sheet, setSheet] = useState<'' | '变更清单' | '共享词典'>('');
+  const [selected, setSelected] = useState<string>(map.features[0]?.id ?? '');
+  const [mode, setMode] = useState<'understand' | 'change'>('understand');
   const [query, setQuery] = useState('');
-  const [autoPlay, setAutoPlay] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(mapDoc.features[0]?.id ?? null);
-  const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
-  const [showGlossary, setShowGlossary] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [vw, setVw] = useState(window.innerWidth);
+  const [width, setWidth] = useState(loadSavedDrawerWidth() ?? DEFAULT_DRAWER_WIDTH);
+  const [positions, setPositions] = useState(initialPositions);
+  const [filter, setFilter] = useState('all');
+  const [auto, setAuto] = useState(true);
 
-  const initialNodes: FeatureFlowNode[] = useMemo(
-    () =>
-      mapDoc.features.map((feature) => ({
-        id: feature.id,
-        type: 'feature',
-        position: feature.position,
-        data: { feature, autoPlay: true, dimmed: false },
-      })),
-    [],
-  );
+  // Architecture workbench navigation state (with drill-down history)
+  const [archViewId, setArchViewId] = useState<string>(architecture?.views[0]?.id ?? 'fallback-system-overview');
+  const [archNodeId, setArchNodeId] = useState<string | null>(null);
+  const [archHistory, setArchHistory] = useState<Array<{ viewId: string; nodeId: string | null; label: string }>>([]);
 
-  const initialEdges: Edge[] = useMemo(() => buildInitialEdges(), []);
+  // Decisions highlight state
+  const [highlightedDecisionId, setHighlightedDecisionId] = useState<string | null>(null);
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<FeatureFlowNode>(initialNodes);
-  const [edges, , onEdgesChange] = useEdgesState<Edge>(initialEdges);
+  const canvasRef = useRef<PrecisionCanvasHandle>(null);
 
-  const matchesFeature = useCallback(
-    (id: string) => {
-      const f = mapDoc.features.find((item) => item.id === id);
-      if (!f) return true;
-      const statusOk = statusFilter === 'all' || f.status === statusFilter;
-      const q = query.trim().toLowerCase();
-      if (!q) return statusOk;
-      const haystack = [f.title, f.summary, ...f.aliases, ...f.codeRefs.map((c) => c.path)]
+  useEffect(() => {
+    const fn = () => setVw(window.innerWidth);
+    window.addEventListener('resize', fn);
+    return () => window.removeEventListener('resize', fn);
+  }, []);
+
+  useEffect(() => {
+    document.title = `${map.project.shortName ?? map.project.name} · 架构与可信度工作台`;
+  }, [map.project.name, map.project.shortName]);
+
+  const narrow = vw < 760;
+  const bounds = getDrawerWidthBounds(vw);
+  const actualWidth = clampDrawerWidth(reading ? getReadingDrawerWidth(vw) : width, vw);
+  const feature = map.features.find((f) => f.id === selected) ?? map.features[0];
+
+  // Precompute architecture & decision link counts per feature
+  const featureArchCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    (architecture?.views ?? []).forEach((v) => {
+      const fids = new Set<string>(v.featureIds);
+      (v.nodes ?? []).forEach((n) => n.featureIds.forEach((fid) => fids.add(fid)));
+      (v.steps ?? []).forEach((s) => s.featureIds.forEach((fid) => fids.add(fid)));
+      fids.forEach((fid) => {
+        counts[fid] = (counts[fid] ?? 0) + 1;
+      });
+    });
+    return counts;
+  }, [architecture]);
+
+  const featureDecisionCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    (decisions?.decisions ?? []).forEach((d) => {
+      d.featureIds.forEach((fid) => {
+        counts[fid] = (counts[fid] ?? 0) + 1;
+      });
+    });
+    return counts;
+  }, [decisions]);
+
+  const matching = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return map.features.filter((f) => {
+      if (filter !== 'all' && f.status !== filter) return false;
+      if (!q) return true;
+      const haystack = [
+        f.title,
+        f.id,
+        f.summary,
+        f.shortNote ?? '',
+        ...f.aliases,
+        ...f.codeRefs.map((c) => c.path),
+        ...(f.currentBehavior
+          ? [
+              f.currentBehavior.trigger,
+              f.currentBehavior.outcome,
+              f.currentBehavior.fallback,
+              ...f.currentBehavior.refs,
+              f.currentBehavior.changeChecklist ?? '',
+            ]
+          : []),
+      ]
         .join(' ')
         .toLowerCase();
-      return statusOk && haystack.includes(q);
+      return haystack.includes(q);
+    });
+  }, [map.features, filter, query]);
+
+  const statusPrefix = map.project.statusPrefix ?? '';
+
+  const nodes: CanvasNodeItem[] = map.features.map((f, i) => ({
+    id: f.id,
+    feature: {
+      ...f,
+      code: String(i + 1).padStart(2, '0'),
+      shortTag: f.id,
+      shortNote: f.shortNote ?? f.currentBehavior?.outcome ?? f.summary,
     },
-    [statusFilter, query],
-  );
+    position: positions[f.id] ?? initialPositions[f.id] ?? { x: 24 + i * 380, y: 40 },
+    selected: page === 'map' && open && selected === f.id,
+    auto: auto && page === 'map' && !sheet,
+    dimmed: !matching.includes(f),
+    isOnActivePath: false,
+    isAssumptionMatched: false,
+    assumptionHighlightActive: false,
+    attentionText: `${statusPrefix}${STATUS_LABELS[f.status]}`,
+    attentionTone: 'neutral',
+    archLinkCount: featureArchCounts[f.id] ?? 0,
+    decisionLinkCount: featureDecisionCounts[f.id] ?? 0,
+  }));
 
-  const displayNodes: FeatureFlowNode[] = useMemo(
-    () =>
-      nodes.map((node) => ({
-        ...node,
-        selected: node.id === selectedId,
-        data: {
-          ...node.data,
-          autoPlay,
-          dimmed: !matchesFeature(node.id),
-        },
-      })),
-    [nodes, selectedId, autoPlay, matchesFeature],
-  );
+  const edgeList = map.edges.map((e) => ({
+    ...e,
+    label: e.kind === 'feed' ? '供给' : '演化',
+    emphasized: open && (e.source === selected || e.target === selected),
+    tone: 'accent' as const,
+    opacity: 1,
+  }));
 
-  const selectedFeature = useMemo(
-    () => mapDoc.features.find((f) => f.id === selectedId) ?? null,
-    [selectedId],
-  );
-
-  const handleAutoLayout = () => {
-    setNodes((curr) => autoLayout(curr, edges));
-    window.setTimeout(() => fitView({ padding: 0.16, duration: 350 }), 30);
-  };
-
-  const focusNode = (id: string) => {
-    setStatusFilter('all');
+  const selectFeature = (id: string, change = false) => {
+    setPage('map');
+    setSheet('');
+    setFilter('all');
+    setReading(false);
+    setMode(change ? 'change' : 'understand');
+    setSelected(id);
+    setOpen(true);
     setQuery('');
-    setShowGlossary(false);
-    setSelectedId(id);
-    if (activeTab !== 'map') {
-      setPendingFocusId(id);
-      setActiveTab('map');
-      return;
+    requestAnimationFrame(() =>
+      canvasRef.current?.centerOnNode(id, {
+        verticalRatio: narrow ? 0.17 : 0.52,
+        zoom: narrow ? 0.52 : 0.98,
+      }),
+    );
+  };
+
+  useEffect(() => {
+    if (page === 'map' && !open) {
+      requestAnimationFrame(() => canvasRef.current?.fitView());
     }
-    const target = nodes.find((n) => n.id === id);
-    if (target) {
-      setCenter(target.position.x + 178, target.position.y + 180, { zoom: 0.92, duration: 350 });
+  }, [page, open, vw]);
+
+  const closeDrawer = () => {
+    canvasRef.current?.fitView();
+    setSheet('');
+    setFilter('all');
+    setOpen(false);
+    setQuery('');
+  };
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (sheet) setSheet('');
+        else if (page === 'map' && open) closeDrawer();
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [sheet, page, open]);
+
+  const commitWidth = (v: number) => {
+    setReading(false);
+    setWidth(v);
+    saveDrawerWidth(v);
+  };
+
+  const handleSelectArchView = (
+    nextViewId: string,
+    nextNodeId: string | null = null,
+    pushHistory = false,
+  ) => {
+    if (pushHistory && archViewId && archViewId !== nextViewId) {
+      const curView = architecture?.views.find((v) => v.id === archViewId);
+      setArchHistory((prev) => [
+        ...prev,
+        { viewId: archViewId, nodeId: archNodeId, label: curView?.title ?? archViewId },
+      ]);
+    } else if (!pushHistory) {
+      setArchHistory([]);
+    }
+    setArchViewId(nextViewId);
+    setArchNodeId(nextNodeId);
+  };
+
+  const handleArchBack = () => {
+    setArchHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setArchViewId(last.viewId);
+      setArchNodeId(last.nodeId);
+      return prev.slice(0, -1);
+    });
+  };
+
+  const jumpToArch = (viewId: string, nodeId?: string) => {
+    setSheet('');
+    setPage('architecture');
+    handleSelectArchView(viewId, nodeId ?? null, false);
+  };
+
+  const jumpToDecision = (decisionId?: string) => {
+    setSheet('');
+    setPage('decisions');
+    setHighlightedDecisionId(decisionId ?? null);
+    if (decisionId) {
+      requestAnimationFrame(() => {
+        document
+          .getElementById(`decision-${decisionId}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
     }
   };
+
+  const switchTopPage = (next: TopPage) => {
+    setPage(next);
+    setSheet('');
+    setQuery('');
+    if (next !== 'decisions') setHighlightedDecisionId(null);
+  };
+
+  const brandName = map.project.shortName ?? map.project.name;
 
   return (
-    <div className="app-shell">
-      <header className={`topbar ${activeTab === 'audit' ? 'topbar-matrix' : ''}`}>
-        <div className="topbar-brand">
-          <div className={`brand-mark ${activeTab === 'audit' ? 'brand-mark-matrix' : ''}`}>
-            {activeTab === 'audit' ? <ShieldCheck size={17} /> : <Compass size={17} />}
-          </div>
-          <div>
-            <div className="brand-title">{mapDoc.project.name} · Harness Workbench</div>
-            <div className="brand-sub">
-              {activeTab === 'audit' ? 'Harness 审核结果 · 全局可信度视图' : mapDoc.project.subtitle}
-            </div>
-          </div>
-
-          <nav className={`view-switcher ${activeTab === 'audit' ? 'view-switcher-matrix' : ''}`}>
+    <div className="sample-shell">
+      <header className="sample-top">
+        <strong>{brandName}</strong>
+        <nav aria-label="主导航">
+          {NAV_ITEMS.map((item) => (
             <button
+              key={item.id}
               type="button"
-              className={`view-tab ${activeTab === 'map' ? 'active' : ''}`}
-              onClick={() => setActiveTab('map')}
+              data-nav-page={item.id}
+              aria-current={page === item.id ? 'page' : undefined}
+              onClick={() => switchTopPage(item.id)}
             >
-              功能地图 Feature Map
+              {item.label}
             </button>
-            <button
-              type="button"
-              className={`view-tab ${activeTab === 'audit' ? 'active' : ''}`}
-              onClick={() => setActiveTab('audit')}
-            >
-              Harness 审核结果
-            </button>
-          </nav>
-        </div>
+          ))}
+          <button type="button" aria-haspopup="dialog" onClick={() => versionDialog.current?.showModal()}>版本</button>
+        </nav>
+        <dialog className="build-info" ref={versionDialog} aria-labelledby="build-info-title">
+          <h3 id="build-info-title">工作台版本</h3>
+          <p>Skill · harness-engineering {skillVersion}</p>
+          <p>模板 · {version}</p>
+          <p>项目源码 · {map.project.revision || '未提供'}</p>
+          <p>生成时间 · {import.meta.env.VITE_WORKBENCH_BUILT_AT || __GENERATED_AT__}</p>
+          <form method="dialog"><button type="submit">关闭</button></form>
+        </dialog>
 
-        {activeTab === 'map' && (
-          <div className="topbar-controls">
-            <label className="search-box">
-              <Search size={13} color="#64748b" />
+        {page === 'map' && (
+          <>
+            <div className="search-box">
               <input
+                aria-label="搜索功能"
+                placeholder="搜索名称、别名、代码路径"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜人话别名、功能名或代码路径"
+                onChange={(e) => {
+                  setSheet('');
+                  setQuery(e.target.value);
+                }}
               />
-            </label>
-
-            <div className="filter-group">
-              {(
-                [
-                  ['all', '全部'],
-                  ['shipped', '已落地'],
-                  ['evolving', '演化中'],
-                  ['planned', '规划演化'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`pill-btn ${statusFilter === key ? 'active' : ''}`}
-                  onClick={() => setStatusFilter(key)}
-                >
-                  {label}
-                </button>
-              ))}
+              {!!query && (
+                <div className="search-results">
+                  {matching.length ? (
+                    matching.map((f) => (
+                      <button key={f.id} type="button" onClick={() => selectFeature(f.id)}>
+                        {f.title}
+                      </button>
+                    ))
+                  ) : (
+                    <p>没有匹配节点</p>
+                  )}
+                </div>
+              )}
             </div>
-
-            <button
-              type="button"
-              className={`action-btn ${autoPlay ? 'active' : ''}`}
-              onClick={() => setAutoPlay((v) => !v)}
-            >
-              {autoPlay ? <Pause size={13} /> : <Play size={13} />}
-              {autoPlay ? '动画演示中' : '已暂停动画'}
+            <button type="button" onClick={closeDrawer}>
+              全图
             </button>
-
-            <button type="button" className="action-btn" onClick={handleAutoLayout}>
-              <LayoutGrid size={13} /> 自动整理布局
-            </button>
-
-            <button
-              type="button"
-              className={`action-btn ${showGlossary ? 'active' : ''}`}
-              onClick={() => setShowGlossary((v) => !v)}
-            >
-              <BookOpen size={13} /> 共享词典 ({mapDoc.glossary.length})
-            </button>
-          </div>
+            {(['变更清单', '共享词典'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={sheet === v}
+                onClick={() => setSheet((cur) => (cur === v ? '' : v))}
+              >
+                {v}
+              </button>
+            ))}
+          </>
         )}
       </header>
 
-      {activeTab === 'audit' ? (
-        <AuditDashboard audit={auditDoc} onJumpToFeature={focusNode} />
-      ) : (
-        <div className="workspace">
-          <div className="canvas-wrap">
-            <ReactFlow
-              nodes={displayNodes}
-              edges={edges}
-              nodeTypes={nodeTypes}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              fitView={!pendingFocusId}
-              fitViewOptions={{ padding: 0.14 }}
-              onInit={(instance) => {
-                if (pendingFocusId) {
-                  const target = nodes.find((n) => n.id === pendingFocusId);
-                  if (target) {
-                    instance.setCenter(target.position.x + 178, target.position.y + 180, { zoom: 0.92, duration: 280 });
-                  }
-                  setPendingFocusId(null);
-                }
-              }}
-              onNodeClick={(_, node) => {
-                setShowGlossary(false);
-                setSelectedId(node.id);
-              }}
-              onPaneClick={() => setSelectedId(null)}
-              minZoom={0.35}
-              maxZoom={1.5}
+      {/* 1. 功能地图 */}
+      {page === 'map' && (
+        <>
+          <div className="toolbar">
+            <select
+              aria-label="按功能状态筛选"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
             >
-              <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="#cbd5e1" />
-              <Controls showInteractive={false} />
-              <MiniMap
-                pannable
-                zoomable
-                nodeColor={(n) => {
-                  const f = (n.data as FeatureFlowNode['data']).feature;
-                  if (f.status === 'planned') return '#a78bfa';
-                  if (f.status === 'evolving') return '#60a5fa';
-                  return '#4ade80';
-                }}
-              />
-            </ReactFlow>
-
-            <div className="legend-bar">
-              <span className="legend-item">
-                <span className="line-sample-feed" /> 数据流 / 上下游协作
-              </span>
-              <span className="legend-item">
-                <span className="line-sample-evolve" /> 功能演化分支（已有功能 → 派生新功能）
-              </span>
-              <span className="legend-item">直接点击节点内的按钮可体验微动画</span>
-            </div>
+              <option value="all">{statusPrefix}全部</option>
+              {Object.entries(STATUS_LABELS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <small>
+              {matching.length}/{map.features.length}
+            </small>
+            <button type="button" data-global onClick={() => setAuto(!auto)}>
+              {auto ? '暂停全部' : '播放全部'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPositions(initialPositions);
+                closeDrawer();
+                setTimeout(() => canvasRef.current?.fitView(), 60);
+              }}
+            >
+              自动整理
+            </button>
+            <span>
+              {map.project.demoDisclaimer ??
+                '卡片动画仅作行为示意 · 架构与证据边界请切至「架构设计」与「设计决策」核对'}
+            </span>
           </div>
 
-          {showGlossary ? (
-            <GlossaryDrawer entries={mapDoc.glossary} onClose={() => setShowGlossary(false)} />
-          ) : (
-            selectedFeature && (
-              <FeatureDetailDrawer
-                feature={selectedFeature}
-                allFeatures={mapDoc.features}
-                edges={mapDoc.edges}
-                autoPlay={autoPlay}
-                onClose={() => setSelectedId(null)}
-                onSelectFeature={focusNode}
-              />
-            )
+          {sheet && (
+            <div className="sheet">
+              <div className="banner">
+                <span>{sheet}</span>
+                <button type="button" onClick={() => setSheet('')}>
+                  返回
+                </button>
+              </div>
+              <article>
+                {sheet === '共享词典' ? (
+                  <>
+                    <p>
+                      {map.project.name} · 共享术语对照（{map.glossary.length} 条）
+                    </p>
+                    {map.glossary.map((g) => (
+                      <div key={g.humanTerm}>
+                        <h3>
+                          {g.humanTerm} · {g.techTerm}
+                        </h3>
+                        <p>{g.plainMeaning}</p>
+                      </div>
+                    ))}
+                    <p>
+                      {map.project.subtitle} · {map.project.version}
+                    </p>
+                    <p>{map.project.note}</p>
+                  </>
+                ) : (
+                  <>
+                    <p>选择待改功能，直接进入「准备变更」视图核对上下游、架构与验证入口。</p>
+                    {map.features.map((f) => (
+                      <p key={f.id}>
+                        <button type="button" onClick={() => selectFeature(f.id, true)}>
+                          {f.title}
+                        </button>
+                        　{f.currentBehavior?.changeChecklist ?? f.summary}
+                      </p>
+                    ))}
+                  </>
+                )}
+              </article>
+            </div>
           )}
-        </div>
+
+          <div className="sample-body">
+            <main className="sample-canvas">
+              <div className="sample-heading">
+                <div>
+                  <h1>{map.project.canvasTitle ?? map.project.name}</h1>
+                  <p>
+                    {map.features.length} 个功能 · {map.edges.length} 条关系
+                    {map.project.revision ? ` · ${map.project.revision}` : ''}
+                  </p>
+                </div>
+              </div>
+              <PrecisionCanvas
+                ref={canvasRef}
+                onPaneClick={closeDrawer}
+                nodes={nodes}
+                edges={edgeList}
+                selectedNodeId={open ? selected : null}
+                onSelectNode={(id) => selectFeature(id, false)}
+                onMoveNode={(id, position) => setPositions((v) => ({ ...v, [id]: position }))}
+                isNarrow={narrow}
+              />
+              <div className="sample-legend">
+                实线为供给，虚线为演化 · 点击卡片看详情，点击画面内按钮切换场景
+              </div>
+              {!open && narrow && (
+                <div className="quick">
+                  {map.features.map((f, i) => (
+                    <button key={f.id} type="button" onClick={() => selectFeature(f.id)}>
+                      {String(i + 1).padStart(2, '0')}　{f.shortLabel ?? f.title.slice(0, 8)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </main>
+
+            {open && feature && (
+              <DetailDrawer
+                feature={feature}
+                allFeatures={map.features}
+                edges={map.edges}
+                mode={mode}
+                onModeChange={setMode}
+                autoPlay={auto && !sheet}
+                narrow={narrow}
+                reading={reading}
+                onToggleReading={() => setReading(!reading)}
+                width={actualWidth}
+                bounds={bounds}
+                onPreviewWidth={(v) => {
+                  setReading(false);
+                  setWidth(v);
+                }}
+                onCommitWidth={commitWidth}
+                onClose={closeDrawer}
+                onSelectFeature={selectFeature}
+                onJumpToArch={jumpToArch}
+                onJumpToDecision={jumpToDecision}
+                onJumpToAudit={() => switchTopPage('audit')}
+                architecture={architecture}
+                decisions={decisions}
+                designAssets={designAssets}
+                projectRevision={map.project.revision}
+                demoDisclaimer={map.project.demoDisclaimer}
+              />
+            )}
+          </div>
+        </>
+      )}
+
+      {/* 2. 架构设计（独立大画布） */}
+      {page === 'architecture' && (
+        <ArchitectureWorkbench
+          architecture={architecture}
+          featureMap={map}
+          decisions={decisions}
+          activeViewId={archViewId}
+          activeNodeId={archNodeId}
+          history={archHistory}
+          onSelectView={handleSelectArchView}
+          onSelectNode={setArchNodeId}
+          onGoBack={handleArchBack}
+          onJumpToFeature={selectFeature}
+          onJumpToDecision={jumpToDecision}
+          narrow={narrow}
+          vw={vw}
+        />
+      )}
+
+      {/* 3. 可信度（倒金字塔审核工作台） */}
+      {page === 'audit' &&
+        (audit ? (
+          <>
+            {(audit.meta.snapshotBanner || audit.meta.snapshotWarning) && (
+              <div className="snapshot">
+                <b>{audit.meta.snapshotBanner ?? `审计快照 · ${audit.meta.commit}　${audit.meta.auditedAt}`}</b>
+                {audit.meta.snapshotWarning && <span>{audit.meta.snapshotWarning}</span>}
+              </div>
+            )}
+            <AuditDashboard audit={audit} onJumpToFeature={(id) => selectFeature(id, true)} />
+          </>
+        ) : (
+          <div className="decisions-page">
+            <div className="decisions-container">
+              <div className="decisions-empty-card">
+                <h2>尚未提供可信度评估数据</h2>
+                <p>
+                  未检测到 <code>src/data/harness-audit.json</code>。补充后将展示五层信任倒金字塔与委托范围评分。
+                </p>
+              </div>
+            </div>
+          </div>
+        ))}
+
+      {/* 4. 设计决策 */}
+      {page === 'decisions' && (
+        <DecisionsWorkbench
+          decisions={decisions}
+          featureMap={map}
+          architecture={architecture}
+          highlightedDecisionId={highlightedDecisionId}
+          onJumpToFeature={selectFeature}
+          onJumpToArch={jumpToArch}
+        />
       )}
     </div>
-  );
-}
-
-export default function App() {
-  return (
-    <ReactFlowProvider>
-      <FeatureMapCanvas />
-    </ReactFlowProvider>
   );
 }

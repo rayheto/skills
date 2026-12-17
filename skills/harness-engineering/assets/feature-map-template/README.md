@@ -1,55 +1,32 @@
-# Feature Map & Harness 审核工作台（通用 React 模板）
+# Feature Map · 架构与可信度工作台通用模板
 
-一个独立、标准的 **React 19 + TypeScript + Vite + React Flow** 双视图前端模板，包含两个联动页面并支持打包为单文件离线 HTML：
+本模板为 `harness-engineering` Skill 随附的**项目无关四页精密画布工作台**（React 19 + TypeScript + Vite + `vite-plugin-singlefile`），打包为单文件离线 HTML，无外部网络请求依赖。
 
-1. **功能地图 Feature Map**：人机共享词汇表、功能演化节点地图与节点内直白交互动画。
-2. **Harness 审核结果**：极简深色极客风倒金字塔可视化、0%–100% 委托范围信任度仪表、折叠式详细证据、一键导出规范 Markdown 报告，以及从扣分项直接跳回功能地图对应节点。
+## 四页结构
 
-## 目录结构
+1. **功能地图**：精密画布（缩放、平移、自动整理、缩略图、搜索、状态筛选、全局播放控制、共享词典、变更清单）与可调宽侧栏抽屉（行为示意播放/暂停/重播/放大、理解行为/准备变更双入口、架构预览与直达、关联决策与证据边界）。
+2. **架构设计**：独立大画布，左侧分层视图选择、中心可平移缩放/适配全图/全屏/图源切换、右侧可调宽组件详情。支持节点选择、上下游高亮、子图钻取与回退、双向跳转功能地图与设计决策、源码定位与认识论/证据状态展示。
+3. **可信度**：暗色五层 Poteto 信任倒金字塔工作台，支持多委托范围切换、逐层证据展开、一键复制规范 Markdown 报告与扣分项直达功能地图。
+4. **设计决策**：独立决策清单，支持按认识论状态（`提取事实` / `已确认` / `推断` / `未知`）与关联功能筛选，展示依据、权衡、复审触发条件、待确认项及双向跳转。
 
-```text
-feature-map-template/
-├── package.json                # dev / typecheck / build / preview
-├── tsconfig.json               # 继承 tsconfig.app.json（配合 tsconfig.node.json 分离检查）
-├── vite.config.ts              # 支持单文件打包、base:'./' 与反代 Host 放行
-├── index.html                  # 页面入口
-├── public/                     # 静态资源目录（随 dist/ 一同分发时可用）
-└── src/
-    ├── main.tsx                # React 19 挂载入口
-    ├── App.tsx                 # 双视图工作台主组件
-    ├── data/
-    │   ├── feature-map.json    # 功能地图事实源
-    │   └── harness-audit.json  # Harness 审核结果事实源
-    ├── types/feature-map.ts    # 强类型数据结构定义
-    ├── utils/
-    │   ├── layout.ts           # Dagre 自动布局
-    │   └── copyText.ts         # 兼容离线 file:// 与 HTTP 的剪贴板工具
-    ├── styles/index.css        # 双视图主题样式
-    └── components/
-        ├── FeatureNode.tsx     # 自定义功能节点卡片
-        ├── DetailDrawer.tsx    # 放大预览、提需求话术、代码与验收详情、共享词典
-        ├── AuditDashboard.tsx  # 极简极客风 Harness 审核结果可视化页
-        └── animations/         # 3 种 JSON 驱动通用动画 + 1 个自定义扩展槽
-```
+## 数据驱动与零改源码构建
 
-## 快速上手
-
-1. 将本目录复制到目标项目（例如 `tools/feature_map/`）。
-2. 安装依赖并启动预览：
+所有项目内容均放在外部项目资产目录中（`data/*.json` + 可选 `extensions/*.tsx`），无需修改本模板前端源码：
 
 ```sh
-npm install
-npm run dev       # 本地热更新预览（默认 0.0.0.0:5173）
-npm run typecheck # 严格 TypeScript 检查
-npm run build     # 产出单文件离线 HTML：dist/index.html
-npm run preview   # 托管生产构建（默认 0.0.0.0:4173，适合内网穿透/反代预览）
+python3 ../../scripts/validate_workbench_data.py <assets>/data --require-full-feature-arch-coverage
+python3 ../../scripts/build_workbench.py \
+  --skill-root ../.. \
+  --assets <assets> \
+  --out ./dist-workbench
 ```
 
-## 如何适配到你的项目
+- 仅提供旧版 `feature-map.json` + `harness-audit.json` 时自动安全降级，不会编译报错或运行白屏。
+- 若 `feature-map.json` 引用了未注册的 `custom` 动画名，前端自动渲染 `GenericBehaviorFallback` 通用行为示意并明示降级状态。
+- 本地直接运行最小公开示例：`npm install && npm run build`。
 
-1. **只改事实源即可起步**：编辑 `src/data/feature-map.json`，填入项目的业务功能节点、口头别名、行为契约、代码路径、验收方式及演化边（`kind: "evolve"` 表示功能演化，`kind: "feed"` 表示数据／依赖流）。
-2. **把真实界面嵌进对应功能节点（不单拆 UI 节点）**：
-   - **随 `dist/` 目录一起部署（HTTP/静态托管）**：可将真实截图放入 `public/frames/`，并在 `visual.steps[].image` 填写 `"./frames/xxx.png"`（分发时需连同 `dist/frames/` 目录一并拷贝）。
-   - **严格单文件离线分发（仅发单个 `dist/index.html`）**：`vite-plugin-singlefile` 仅内联源码静态 `import` 资源与 data URL，不会打包 JSON 字符串引用的 `public/` 文件；此时请将截图转为 `data:image/png;base64,...` 写入 `image` 字段，或在自定义动画组件中通过 ES `import` 静态引入。
-   - 纯后台机制可直接选用 `flow-switch`（主备／分支流转）或 `slot-ring`（队列／缓存槽位）。
-3. **需要专属物理或交互动效时**：在 `src/components/animations/CustomAnimations.tsx` 注册新组件，并在 `feature-map.json` 中使用 `{ "kind": "custom", "name": "你的动画名" }`。
+## 版本核对与升级
+
+在各页顶部点「版本」查看 Skill、模板、项目源码和 UTC 生成时间。项目源码取自 feature-map.json 的 project.revision，请在核对实际提交后填写。留空时显示「未提供」。生成时间不代表审计或项目测试时间。
+
+从双视图迁移时，先备份旧工作台，将原有 JSON 放入项目资产的 data/，按需补充架构、决策和证据。保留原动画源码，按扩展接口迁移并逐个核验。只使用可信的 TSX 扩展。先在新目录运行 build_workbench.py，再核对 build-manifest.json、节点、连线、动画及审核跳转。保留旧产物供回退。

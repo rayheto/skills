@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 2,
+  "source": {
+    "revision": "example-0001",
+    "updatedAt": "2026-01-01",
+    "note": "最小公开示例：完整演示提取事实 / 已确认 / 推断 / 未知四种认识论状态，不混同来源。"
+  },
+  "decisions": [
+    {
+      "id": "dec-fail-closed",
+      "title": "校验失败一律 Fail-Closed 阻断写入",
+      "scope": "配置预检与拉取边界",
+      "epistemicStatus": "confirmed",
+      "origin": "human-confirmed",
+      "choice": "任何 Schema 缺失、重复键或悬空引用均以非零码退出，禁止静默降级或自动补默认值后写入。",
+      "basis": "示例单测与架构约定均要求校验层保持纯只读，避免半成品配置进入目标目录。",
+      "tradeoffs": [
+        "优点：彻底避免隐式默认值掩盖配置拼写错误。",
+        "代价：上游新增字段必须同步更新 Schema，否则同步会被拦截。"
+      ],
+      "revisitWhen": [
+        "引入多版本兼容迁移器时需明确允许的向后兼容字段列表。"
+      ],
+      "pendingConfirmations": [],
+      "sourceRefs": ["src/validator.py:18-64", "tests/test_validator.py:1-40"],
+      "snapshot": "example-0001",
+      "freshness": "current",
+      "featureIds": ["schema-gate", "source-fetcher"],
+      "archRefs": [
+        { "viewId": "system-overview", "nodeId": "n-gate", "label": "Schema 与引用门禁" }
+      ]
+    },
+    {
+      "id": "dec-atomic-rename",
+      "title": "使用同目录临时文件 + os.replace 保证原子切换",
+      "scope": "落盘写入路径",
+      "epistemicStatus": "inferred",
+      "origin": "agent-inferred",
+      "choice": "先写 target.parent 下的临时文件并 fsync，再执行 os.replace，避免原地覆写截断。",
+      "basis": "从 POSIX rename 语义与源码写入顺序推断同分区下可实现原子切换，但未在全部目标文件系统实测。",
+      "tradeoffs": [
+        "优点：不依赖额外数据库或守护进程即可避免半截写入。",
+        "代价：若临时文件与目标不在同一挂载点，os.replace 会抛出 EXDEV。"
+      ],
+      "revisitWhen": [
+        "需要支持跨挂载点、网络文件系统或 Windows 文件锁语义时。"
+      ],
+      "pendingConfirmations": [
+        "目标运行环境是否保证目标目录可写且与临时文件处于同一文件系统。"
+      ],
+      "sourceRefs": ["src/sync.py:22-78"],
+      "snapshot": "example-0001",
+      "freshness": "current",
+      "featureIds": ["atomic-sync"],
+      "archRefs": [
+        { "viewId": "sub-atomic-sync", "nodeId": "s-rename", "label": "原子替换目标路径" }
+      ]
+    },
+    {
+      "id": "dec-ring-capacity",
+      "title": "快照回滚环默认容量设为 6 槽",
+      "scope": "本地快照保留策略",
+      "epistemicStatus": "unknown",
+      "origin": "unknown",
+      "choice": "当前代码将环形快照默认容量常量写为 6，未记录选型依据。",
+      "basis": "源码常量可见 capacity=6，但缺少历史压测或团队讨论记录说明为何不是 4 或 16。",
+      "tradeoffs": [
+        "容量过小可能覆盖尚需回退的版本；容量过大增加磁盘与扫描耗时。"
+      ],
+      "revisitWhen": [
+        "高频发布场景或大体积配置文件需要调整保留窗口时。"
+      ],
+      "pendingConfirmations": [
+        "待确认：6 槽容量是否满足目标项目的最低回滚窗口要求？",
+        "待确认：损坏槽位跳过后的告警应写入日志还是阻塞后续同步？"
+      ],
+      "sourceRefs": ["src/rollback.py:1-50"],
+      "snapshot": "example-0001",
+      "freshness": "unknown",
+      "featureIds": ["rollback-ring"],
+      "archRefs": [
+        { "viewId": "system-overview", "nodeId": "n-ring", "label": "有界快照回滚环" }
+      ]
+    },
+    {
+      "id": "dec-source-tag",
+      "title": "拉取结果强制附带来源与内容摘要",
+      "scope": "主备配置拉取",
+      "epistemicStatus": "extracted_fact",
+      "origin": "source-code",
+      "choice": "fetcher 返回结构包含 source_kind（primary/offline）与 sha256 字段，供后续预检与审计记录。",
+      "basis": "直接从 src/fetcher.py 返回结构提取，不等同于远端超时切换已通过实网演练。",
+      "tradeoffs": [
+        "优点：离线降级不会悄无声息冒充主源结果。",
+        "代价：调用方需要透传元数据结构。"
+      ],
+      "revisitWhen": [
+        "增加多级镜像或签发签名证书时。"
+      ],
+      "pendingConfirmations": [
+        "远端超时阈值与重试退避策略待在真实网络环境确认。"
+      ],
+      "sourceRefs": ["src/fetcher.py:1-60"],
+      "snapshot": "example-0001",
+      "freshness": "current",
+      "featureIds": ["source-fetcher"],
+      "archRefs": [
+        { "viewId": "system-overview", "nodeId": "n-fetch", "label": "主备配置拉取器" }
+      ]
+    }
+  ]
+}

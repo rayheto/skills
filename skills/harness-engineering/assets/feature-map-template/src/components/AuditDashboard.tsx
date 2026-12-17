@@ -43,7 +43,6 @@ function getTierStyle(tier: HarnessTier) {
   return TIER_STYLE[tier] ?? TIER_STYLE.white;
 }
 
-/** 与 references/trust-review.md 的五档百分比校准区间严格一致（90/70/40/15） */
 function scoreColor(pct: number): string {
   if (pct >= 90) return '#34d399';
   if (pct >= 70) return '#38bdf8';
@@ -70,8 +69,10 @@ function buildMarkdownReport(audit: HarnessAuditDocument, scope: AuditScopeRepor
     `   - **本层动作**：${layer.action}`,
   ]);
 
+  const bannerPrefix = audit.meta.snapshotBanner ? `${audit.meta.snapshotBanner} · ` : '';
+
   return [
-    `## Harness 审核结果（${audit.meta.projectName} · ${scope.title}）`,
+    `## ${bannerPrefix}Harness 审核结果（${audit.meta.projectName} · ${scope.title}）`,
     ``,
     `### 1. 评估范围（委托定义）`,
     `- **委托范围**：${scope.title}（${scope.subtitle}）`,
@@ -171,6 +172,7 @@ export const AuditDashboard: React.FC<Props> = ({ audit, onJumpToFeature }) => {
                 {audit.scopes.map((item) => (
                   <button
                     key={item.id}
+                    aria-pressed={item.id === scope.id}
                     type="button"
                     className={`audit-seg-btn ${item.id === scope.id ? 'active' : ''}`}
                     onClick={() => {
@@ -196,6 +198,7 @@ export const AuditDashboard: React.FC<Props> = ({ audit, onJumpToFeature }) => {
 
           <div className="audit-hero-right">
             <div className="audit-score-row">
+              <span>{audit.meta.scoreLabel ?? '综合信任度'}</span>
               <span className="audit-score-num" style={{ color: trustCol }}>
                 {scope.trustPercent}%
               </span>
@@ -205,11 +208,14 @@ export const AuditDashboard: React.FC<Props> = ({ audit, onJumpToFeature }) => {
               </button>
             </div>
             <div className="audit-meter">
-              <div className="audit-meter-fill" style={{ width: `${scope.trustPercent}%`, background: trustCol }} />
+              <div
+                className="audit-meter-fill"
+                style={{ width: `${scope.trustPercent}%`, background: trustCol }}
+              />
             </div>
             <div className="audit-meter-labels">
               <span>0% 无防护</span>
-              <span>100% 放心改</span>
+              <span>100% 信任上限</span>
             </div>
           </div>
         </header>
@@ -217,7 +223,7 @@ export const AuditDashboard: React.FC<Props> = ({ audit, onJumpToFeature }) => {
         <main className="audit-main">
           <section className="audit-card">
             <div className="audit-card-label">
-              <span>the poteto pyramid</span>
+              <span>信任倒金字塔 · POTETO</span>
               <span className="audit-hint">点选任意层</span>
             </div>
 
@@ -248,7 +254,21 @@ export const AuditDashboard: React.FC<Props> = ({ audit, onJumpToFeature }) => {
                 const active = selectedLayerId === slice.id;
 
                 return (
-                  <g key={slice.id} onClick={() => selectLayer(slice.id)} style={{ cursor: 'pointer' }}>
+                  <g
+                    key={slice.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={slice.id}
+                    aria-pressed={selectedLayerId === slice.id}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        selectLayer(slice.id);
+                      }
+                    }}
+                    onClick={() => selectLayer(slice.id)}
+                    style={{ cursor: 'pointer' }}
+                  >
                     <polygon
                       points={slice.points}
                       fill={active ? st.fillActive : st.fill}
@@ -322,13 +342,17 @@ export const AuditDashboard: React.FC<Props> = ({ audit, onJumpToFeature }) => {
             <div className="audit-detail-head">
               <h2 className="audit-detail-title">{activeLayer.name}</h2>
               <div className="audit-detail-tags">
-                <span className="audit-tier-tag" style={{ color: activeStyle.color, borderColor: `${activeStyle.color}55` }}>
+                <span
+                  className="audit-tier-tag"
+                  style={{ color: activeStyle.color, borderColor: `${activeStyle.color}55` }}
+                >
                   {activeLayer.tierLabel}
                 </span>
                 <span className="audit-state-tag">{activeLayer.evidenceState}</span>
               </div>
             </div>
 
+            <p style={{ color: '#b7c9c0', fontSize: 13 }}>{activeLayer.headline}</p>
             <div className="audit-kv-list">
               <div className="audit-kv-row">
                 <span className="audit-kv-key">防住了</span>
@@ -347,6 +371,7 @@ export const AuditDashboard: React.FC<Props> = ({ audit, onJumpToFeature }) => {
             <button
               type="button"
               className="audit-expand-btn"
+              aria-expanded={showEvidence}
               onClick={() => setShowEvidence((v) => !v)}
             >
               <span>
@@ -359,11 +384,13 @@ export const AuditDashboard: React.FC<Props> = ({ audit, onJumpToFeature }) => {
 
             {showEvidence && (
               <div className="audit-expanded-evidence">
+                <strong>依据与机制</strong>
                 <ul className="audit-ul">
                   {activeLayer.mechanisms.map((m) => (
                     <li key={m}>{m}</li>
                   ))}
                 </ul>
+                <strong>盲区与风险</strong>
                 <ul className="audit-ul is-warn" style={{ marginTop: 8 }}>
                   {activeLayer.blindSpots.map((b) => (
                     <li key={b}>{b}</li>
@@ -402,14 +429,77 @@ export const AuditDashboard: React.FC<Props> = ({ audit, onJumpToFeature }) => {
 
           <div
             className="audit-strip-next"
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            }}
+            onClick={() => {
+              const plan = document.querySelector<HTMLDetailsElement>('.plan');
+              if (plan) {
+                plan.open = true;
+                plan.scrollIntoView({ block: 'center' });
+              }
+            }}
             title={`预计投入：${scope.nextImprovement.cost}｜验证实验：${scope.nextImprovement.experiment}｜复查触发：${scope.nextImprovement.triggers.join('；')}`}
           >
-            <span className="audit-strip-label">优先提分</span>
+            <span className="audit-strip-label">展开优先行动 ↘</span>
             <span className="audit-next-short">{scope.nextImprovement.shortTitle}</span>
             <span className="audit-boost-inline">{scope.nextImprovement.targetRange}</span>
             <span className="audit-commit">（{scope.nextImprovement.cost}）</span>
           </div>
         </footer>
+
+        <section className="audit-card action-list" key={scope.id}>
+          <h3>评估边界 · {scope.code}</h3>
+          <p>
+            {scope.subtitle} · {scope.verdictLevel}
+          </p>
+          <p>{scope.boundarySummary}</p>
+          <p>
+            {audit.meta.projectName} · {audit.meta.mode}
+          </p>
+          <h3>扣分依据与关联功能</h3>
+          {scope.deductions.map((d) => (
+            <details key={d.id}>
+              <summary>
+                {d.delta}　{d.title}
+              </summary>
+              <p>{d.detail}</p>
+              {d.featureId && (
+                <button
+                  type="button"
+                  className="audit-copy-btn"
+                  onClick={() => onJumpToFeature(d.featureId!)}
+                >
+                  定位功能 ↗
+                </button>
+              )}
+            </details>
+          ))}
+          <details className="plan">
+            <summary>优先行动 · {scope.nextImprovement.title}</summary>
+            <p>
+              预期 {scope.nextImprovement.targetRange} · {scope.nextImprovement.cost}
+            </p>
+            <p>验证实验　{scope.nextImprovement.experiment}</p>
+            <h4>复查触发条件</h4>
+            {scope.nextImprovement.triggers.map((t) => (
+              <p key={t}>{t}</p>
+            ))}
+            {scope.openQuestions?.length ? (
+              <>
+                <h4>未决问题</h4>
+                {scope.openQuestions.map((q) => (
+                  <p key={q}>{q}</p>
+                ))}
+              </>
+            ) : null}
+          </details>
+        </section>
       </div>
     </div>
   );

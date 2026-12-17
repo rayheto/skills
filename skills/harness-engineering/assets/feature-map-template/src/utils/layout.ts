@@ -1,31 +1,20 @@
-import dagre from '@dagrejs/dagre';
-import type { Edge } from '@xyflow/react';
-import type { FeatureFlowNode } from '../components/FeatureNode';
+import type { FeatureItem } from '../types/feature-map';
 
-const NODE_WIDTH = 362;
-const NODE_HEIGHT = 385;
-
-export function autoLayout(nodes: FeatureFlowNode[], edges: Edge[]): FeatureFlowNode[] {
-  const graph = new dagre.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
-  graph.setGraph({ rankdir: 'LR', nodesep: 65, ranksep: 110, marginx: 40, marginy: 40 });
-
-  nodes.forEach((node) => {
-    graph.setNode(node.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
-  });
-  edges.forEach((edge) => {
-    graph.setEdge(edge.source, edge.target);
-  });
-
-  dagre.layout(graph);
-
-  return nodes.map((node) => {
-    const pos = graph.node(node.id);
-    return {
-      ...node,
-      position: {
-        x: Math.round(pos.x - NODE_WIDTH / 2),
-        y: Math.round(pos.y - NODE_HEIGHT / 2),
-      },
-    };
-  });
+export function computeInitialPositions(
+  features: FeatureItem[],
+): Record<string, { x: number; y: number }> {
+  return Object.fromEntries(
+    features.map((f, idx) => {
+      const hasPos =
+        f.position &&
+        typeof f.position.x === 'number' &&
+        typeof f.position.y === 'number';
+      if (hasPos) {
+        return [f.id, { x: Math.round(f.position.x * 1.08), y: Math.round(f.position.y * 1.22) }];
+      }
+      const col = idx % 4;
+      const row = Math.floor(idx / 4);
+      return [f.id, { x: 24 + col * 430, y: 48 + row * 460 }];
+    }),
+  );
 }

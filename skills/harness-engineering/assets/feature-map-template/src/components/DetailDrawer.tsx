@@ -1,225 +1,369 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, BookOpen, Check, Code2, Copy, GitBranch, ShieldCheck, Sparkles, X } from 'lucide-react';
-import type { FeatureEdge, FeatureItem, GlossaryEntry, HarnessTier } from '../types/feature-map';
-import { FeatureVisual } from './animations';
-import { copyText } from '../utils/copyText';
+import React from 'react';
+import { ArrowUpRight, Compass, Scale, ShieldCheck } from 'lucide-react';
+import { DrawerResizeHandle } from './DrawerResizeHandle';
+import { Playback } from './Playback';
+import { Contract } from './Contract';
+import {
+  EPISTEMIC_META,
+  type ArchitectureDocument,
+  type DecisionsDocument,
+  type DesignAssetsDocument,
+  type FeatureEdge,
+  type FeatureItem,
+} from '../types/feature-map';
+import { DEFAULT_DRAWER_WIDTH } from '../utils/storage';
 
-interface DetailProps {
+interface DetailDrawerProps {
   feature: FeatureItem;
   allFeatures: FeatureItem[];
   edges: FeatureEdge[];
+  mode: 'understand' | 'change';
+  onModeChange: (mode: 'understand' | 'change') => void;
   autoPlay: boolean;
+  narrow: boolean;
+  reading: boolean;
+  onToggleReading: () => void;
+  width: number;
+  bounds: { min: number; max: number };
+  onPreviewWidth: (w: number) => void;
+  onCommitWidth: (w: number) => void;
   onClose: () => void;
-  onSelectFeature: (id: string) => void;
+  onSelectFeature: (id: string, change?: boolean) => void;
+  onJumpToArch: (viewId: string, nodeId?: string) => void;
+  onJumpToDecision: (decisionId?: string) => void;
+  onJumpToAudit: () => void;
+  architecture: ArchitectureDocument | null;
+  decisions: DecisionsDocument | null;
+  designAssets: DesignAssetsDocument | null;
+  projectRevision?: string;
+  demoDisclaimer?: string;
 }
 
-const TIER_EMOJI: Record<HarnessTier, string> = {
-  green: '🟢',
-  blue: '🔵',
-  yellow: '🟡',
-  orange: '🟠',
-  red: '🔴',
-  white: '⚪',
-};
-
-const LAYER_LABEL = {
-  pure: { text: '纯逻辑核心', cls: 'layer-pure' },
-  glue: { text: '外部联动层', cls: 'layer-glue' },
-  driver: { text: '底层适配驱动', cls: 'layer-driver' },
-  ui: { text: '界面交互层', cls: 'layer-ui' },
-} as const;
-
-export const FeatureDetailDrawer: React.FC<DetailProps> = ({
+export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   feature,
   allFeatures,
   edges,
+  mode,
+  onModeChange,
   autoPlay,
+  narrow,
+  reading,
+  onToggleReading,
+  width,
+  bounds,
+  onPreviewWidth,
+  onCommitWidth,
   onClose,
   onSelectFeature,
+  onJumpToArch,
+  onJumpToDecision,
+  onJumpToAudit,
+  architecture,
+  decisions,
+  designAssets,
+  projectRevision,
+  demoDisclaimer,
 }) => {
-  const [copyState, setCopyState] = useState<'idle' | 'ok' | 'fail'>('idle');
-  const copyTimerRef = useRef<number | null>(null);
+  const linkedViews = (architecture?.views ?? [])
+    .map((view) => {
+      const matchedNodes =
+        view.kind === 'graph'
+          ? (view.nodes ?? []).filter((n) => n.featureIds.includes(feature.id))
+          : (view.steps ?? []).filter((s) => s.featureIds.includes(feature.id));
+      const directView = view.featureIds.includes(feature.id);
+      if (!directView && matchedNodes.length === 0) return null;
+      return {
+        view,
+        firstTargetId: matchedNodes[0]?.id,
+        matchedCount: matchedNodes.length,
+        matchedLabels: matchedNodes.slice(0, 3).map((x) => x.label),
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
 
-  useEffect(() => {
-    setCopyState('idle');
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = null;
-    }
-  }, [feature.id]);
+  const linkedDecisions = (decisions?.decisions ?? []).filter((d) =>
+    d.featureIds.includes(feature.id),
+  );
 
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    };
-  }, []);
+  const claims = (designAssets?.claims ?? []).filter((c) => c.featureId === feature.id);
+  const claimIds = new Set(claims.map((c) => c.id));
+  const claimTraces = (designAssets?.traces ?? []).filter((t) => claimIds.has(t.claimId));
+  const claimEvidence = (designAssets?.evidence ?? []).filter((e) => claimIds.has(e.claimId));
+  const claimAssumptionIds = new Set(claims.flatMap((c) => c.assumptionIds));
+  const claimAssumptions = (designAssets?.assumptions ?? []).filter((a) =>
+    claimAssumptionIds.has(a.id),
+  );
+  const claimRecovery = (designAssets?.recovery ?? []).filter((r) => claimIds.has(r.claimId));
 
-  const incoming = edges.filter((e) => e.target === feature.id);
-  const outgoing = edges.filter((e) => e.source === feature.id);
-  const findTitle = (id: string) => allFeatures.find((f) => f.id === id)?.title ?? id;
-
-  const copyPrompt = async () => {
-    const ok = await copyText(feature.promptExample);
-    setCopyState(ok ? 'ok' : 'fail');
-    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => setCopyState('idle'), 1600);
-  };
+  const changeChecklist =
+    feature.currentBehavior?.changeChecklist ??
+    `修改「${feature.title}」前，请核对上下游依赖、关联架构边界与对应测试入口。`;
 
   return (
-    <aside className="drawer">
-      <div className="drawer-header">
+    <aside
+      className="sample-drawer"
+      style={narrow ? { height: reading ? '100%' : '76%' } : { width }}
+      aria-label="功能详情"
+    >
+      {!narrow && (
+        <DrawerResizeHandle
+          width={width}
+          minWidth={bounds.min}
+          maxWidth={bounds.max}
+          onPreviewWidth={onPreviewWidth}
+          onCommitWidth={onCommitWidth}
+          onResetWidth={() => onCommitWidth(DEFAULT_DRAWER_WIDTH)}
+        />
+      )}
+
+      <div className="drawer-head">
         <div>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>{feature.title}</div>
-          <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>节点 ID：{feature.id}</div>
+          <small>FEATURE / {feature.id}</small>
+          <h2>{feature.title}</h2>
         </div>
-        <button type="button" className="action-btn" onClick={onClose} title="关闭详情">
-          <X size={14} />
-        </button>
+        <div>
+          <button type="button" onClick={onToggleReading} aria-pressed={reading}>
+            {reading ? '退出阅读' : '阅读模式'}
+          </button>
+          <button type="button" onClick={onClose} aria-label="关闭详情">
+            ×
+          </button>
+        </div>
       </div>
 
-      <div className="drawer-body">
-        <div className="section-block">
-          <div className="section-title">放大交互预览</div>
-          <div className="node-stage" style={{ margin: 0 }}>
-            <FeatureVisual key={feature.id} visual={feature.visual} autoPlay={autoPlay} size="detail" />
-          </div>
-        </div>
+      <nav className="sample-tabs">
+        <button
+          type="button"
+          aria-pressed={mode === 'understand'}
+          onClick={() => onModeChange('understand')}
+        >
+          理解行为
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === 'change'}
+          onClick={() => onModeChange('change')}
+        >
+          准备变更
+        </button>
+      </nav>
 
-        <div className="section-block">
-          <div className="section-title">
-            <Sparkles size={13} /> 你可以这样跟 AI 提需求（共享人话）
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-            {feature.aliases.map((a) => (
-              <span key={a} className="alias-chip">
-                {a}
-              </span>
-            ))}
-          </div>
-          <div className="prompt-card">
-            <div>“{feature.promptExample}”</div>
-            <div style={{ marginTop: 8, display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" className="action-btn" onClick={copyPrompt}>
-                {copyState === 'ok' ? <Check size={12} /> : <Copy size={12} />}
-                {copyState === 'ok' ? '已复制话术' : copyState === 'fail' ? '复制受限' : '复制示例需求'}
-              </button>
-            </div>
-          </div>
-        </div>
+      <div key={feature.id + mode} className="sample-content">
+        <Playback
+          visual={feature.visual}
+          auto={autoPlay}
+          disclaimer={demoDisclaimer}
+          behaviorContext={{
+            title: feature.shortLabel ?? feature.title,
+            trigger: feature.behavior.trigger,
+            outcome: feature.behavior.outcome,
+            fallback: feature.behavior.fallback,
+          }}
+        />
 
-        <div className="section-block">
-          <div className="section-title">直白行为契约（触发 → 现象 → 兜底）</div>
-          <div className="behavior-grid">
-            <div>
-              <strong>触发：</strong>
-              {feature.behavior.trigger}
-            </div>
-            <div>
-              <strong>现象：</strong>
-              {feature.behavior.outcome}
-            </div>
-            <div>
-              <strong>兜底：</strong>
-              {feature.behavior.fallback}
-            </div>
-          </div>
-        </div>
-
-        {(incoming.length > 0 || outgoing.length > 0) && (
-          <div className="section-block">
-            <div className="section-title">
-              <GitBranch size={13} /> 演化与上下游关系
-            </div>
-            {incoming.map((e) => (
-              <button key={e.id} type="button" className="rel-chip" onClick={() => onSelectFeature(e.source)}>
-                <span>
-                  {e.kind === 'evolve' ? '演化自' : '上游输入'}：<strong>{findTitle(e.source)}</strong>
-                </span>
-                <ArrowRight size={13} />
-              </button>
-            ))}
-            {outgoing.map((e) => (
-              <button key={e.id} type="button" className="rel-chip" onClick={() => onSelectFeature(e.target)}>
-                <span>
-                  {e.kind === 'evolve' ? '演化出' : '流向下游'}：<strong>{findTitle(e.target)}</strong>
-                </span>
-                <ArrowRight size={13} />
-              </button>
-            ))}
+        {mode === 'change' && (
+          <div className="change-check-card">
+            <h3>变更前核对 · 建议</h3>
+            <p>{changeChecklist}</p>
           </div>
         )}
 
-        <div className="section-block">
-          <div className="section-title">
-            <Code2 size={13} /> AI 定位的代码入口
+        {/* 架构预览与直达（侧栏只放精简预览与直达，大图在独立架构工作台） */}
+        <section className="drawer-preview-box" data-arch-preview>
+          <div className="drawer-preview-head">
+            <h3>
+              <Compass size={15} /> 关联架构设计
+            </h3>
+            {linkedViews[0] && (
+              <button
+                type="button"
+                className="direct-jump-btn"
+                onClick={() => onJumpToArch(linkedViews[0].view.id, linkedViews[0].firstTargetId)}
+              >
+                在架构大画布打开 <ArrowUpRight size={13} />
+              </button>
+            )}
           </div>
-          {feature.codeRefs.map((ref) => {
-            const layer = LAYER_LABEL[ref.layer] ?? LAYER_LABEL.glue;
-            return (
-              <div key={ref.path} className="code-card">
-                <div className="code-path">{ref.path}</div>
-                <div className="code-role">
-                  <span>{ref.role}</span>
-                  <span className={`layer-tag ${layer.cls}`}>{layer.text}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="section-block">
-          <div className="section-title">
-            <ShieldCheck size={13} /> Harness 覆盖与验收方式
-          </div>
-          <div className="behavior-grid">
-            <div>
-              <strong>
-                {TIER_EMOJI[feature.harness.tier] ?? '⚪'} {feature.harness.label}
-              </strong>
-              ：{feature.harness.detail}
+          {linkedViews.length > 0 ? (
+            <div className="drawer-preview-list">
+              {linkedViews.map(({ view, firstTargetId, matchedCount, matchedLabels }) => {
+                const ep = EPISTEMIC_META[view.epistemicStatus];
+                return (
+                  <button
+                    key={view.id}
+                    type="button"
+                    className="drawer-preview-item"
+                    data-jump-arch-view={view.id}
+                    onClick={() => onJumpToArch(view.id, firstTargetId)}
+                  >
+                    <div className="drawer-preview-item-top">
+                      <strong>{view.title}</strong>
+                      <span className={`epistemic-badge tone-${ep.tone}`}>{ep.shortLabel}</span>
+                    </div>
+                    <p>{view.summary}</p>
+                    <small>
+                      {view.layerLabel} ·{' '}
+                      {matchedCount > 0
+                        ? `关联组件：${matchedLabels.join(' / ')}`
+                        : '视图级关联'}{' '}
+                      · 点击直达画布 ↗
+                    </small>
+                  </button>
+                );
+              })}
             </div>
-            {feature.verifyRefs.map((v) => (
-              <div key={v} style={{ color: '#475569' }}>
-                • {v}
-              </div>
-            ))}
+          ) : (
+            <p className="drawer-empty-note">
+              {architecture
+                ? '当前功能暂未在架构视图中建立节点绑定。'
+                : '尚未加载 architecture.json，架构大画布将以降级概览显示。'}
+            </p>
+          )}
+        </section>
+
+        {/* 关联设计决策直达 */}
+        <section className="drawer-preview-box" data-decision-preview>
+          <div className="drawer-preview-head">
+            <h3>
+              <Scale size={15} /> 关联设计决策
+            </h3>
+            {linkedDecisions.length > 0 && (
+              <button
+                type="button"
+                className="direct-jump-btn"
+                onClick={() => onJumpToDecision(linkedDecisions[0].id)}
+              >
+                打开决策页 <ArrowUpRight size={13} />
+              </button>
+            )}
           </div>
-        </div>
+          {linkedDecisions.length > 0 ? (
+            <div className="drawer-preview-list">
+              {linkedDecisions.map((d) => {
+                const ep = EPISTEMIC_META[d.epistemicStatus];
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className="drawer-preview-item"
+                    data-jump-decision={d.id}
+                    onClick={() => onJumpToDecision(d.id)}
+                  >
+                    <div className="drawer-preview-item-top">
+                      <strong>{d.title}</strong>
+                      <span className={`epistemic-badge tone-${ep.tone}`}>{ep.shortLabel}</span>
+                    </div>
+                    <p>{d.choice}</p>
+                    {d.pendingConfirmations.length > 0 && (
+                      <small>待确认：{d.pendingConfirmations[0]}</small>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="drawer-empty-note">
+              {decisions ? '暂未关联显式设计决策。' : '尚未加载 decisions.json。'}
+            </p>
+          )}
+        </section>
+
+        <Contract
+          f={feature}
+          all={allFeatures}
+          edges={edges}
+          go={(id) => onSelectFeature(id, mode === 'change')}
+          revision={projectRevision}
+        />
+
+        {/* 行为证据（支持 design-assets.json 缺失安全降级） */}
+        {claims.length > 0 ? (
+          <section className="drawer-evidence-box">
+            {mode === 'understand' ? (
+              <>
+                <h3>关心的行为与证据边界</h3>
+                {claims.map((c) => (
+                  <div key={c.id} className="claim-item">
+                    <p>{c.statement}</p>
+                    {c.reason && <p className="notice">{c.reason}</p>}
+                  </div>
+                ))}
+                {claimTraces.length > 0 && (
+                  <>
+                    <h3>示意顺序</h3>
+                    <ol>
+                      {claimTraces[0].events.map((e) => (
+                        <li key={e.id}>
+                          {e.label}
+                          {e.sourceRef && (
+                            <>
+                              <br />
+                              <code>{e.sourceRef}</code>
+                            </>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                )}
+                {claimEvidence.length > 0 && (
+                  <>
+                    <h3>证据记录</h3>
+                    {claimEvidence.map((e) => (
+                      <p key={e.id}>
+                        {e.result}（{e.environment}）
+                        <br />
+                        <code>{e.artifactRef}</code>
+                      </p>
+                    ))}
+                  </>
+                )}
+                {claimAssumptions.length > 0 && (
+                  <>
+                    <h3>关键假设</h3>
+                    {claimAssumptions.map((a) => (
+                      <p key={a.id}>
+                        {a.text}（{a.state}）
+                      </p>
+                    ))}
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <h3>变更与恢复核对</h3>
+                {claims.map((c) => (
+                  <p key={c.id}>{c.statement}</p>
+                ))}
+                {claimEvidence.map((e) => (
+                  <p key={e.id}>
+                    核对点：<code>{e.artifactRef}</code> · {e.result}
+                  </p>
+                ))}
+                {claimRecovery.length > 0 ? (
+                  claimRecovery.map((r) => (
+                    <p key={r.claimId + r.procedureRef} className="notice">
+                      恢复入口：<code>{r.procedureRef}</code>
+                      {r.verifiedAt ? `（已演练：${r.verifiedAt}）` : '（回退未验证）'}
+                    </p>
+                  ))
+                ) : (
+                  <p className="notice">回退未验证。重新验证时需记录版本与环境。</p>
+                )}
+              </>
+            )}
+          </section>
+        ) : (
+          <section className="drawer-evidence-box">
+            <h3>尚未建立行为证据</h3>
+            <p>未附独立验证记录，结果未知。</p>
+          </section>
+        )}
+
+        <button type="button" className="drawer-audit-jump" onClick={onJumpToAudit}>
+          <ShieldCheck size={14} /> 查看可信度工作台 ↗
+        </button>
       </div>
     </aside>
   );
 };
-
-interface GlossaryProps {
-  entries: GlossaryEntry[];
-  onClose: () => void;
-}
-
-export const GlossaryDrawer: React.FC<GlossaryProps> = ({ entries, onClose }) => (
-  <aside className="drawer">
-    <div className="drawer-header">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, fontWeight: 700 }}>
-        <BookOpen size={16} /> 人机共享白话词典
-      </div>
-      <button type="button" className="action-btn" onClick={onClose}>
-        <X size={14} />
-      </button>
-    </div>
-    <div className="drawer-body">
-      <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.55 }}>
-        人可以直接用左侧日常说法提需求；AI 会按右侧技术词定位代码，并在汇报风险时回译成双方共用的业务语言。
-      </div>
-      {entries.map((item) => (
-        <div key={item.humanTerm} className="code-card">
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>{item.humanTerm}</div>
-          <div className="code-path" style={{ marginTop: 2, color: '#2563eb' }}>
-            对应技术词：{item.techTerm}
-          </div>
-          <div style={{ marginTop: 5, fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
-            {item.plainMeaning}
-          </div>
-        </div>
-      ))}
-    </div>
-  </aside>
-);
